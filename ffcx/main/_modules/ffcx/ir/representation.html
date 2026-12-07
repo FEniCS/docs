@@ -607,6 +607,7 @@
     <span class="n">sub_kernel_targets</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ffcx.definitions</span><span class="w"> </span><span class="kn">import</span> <span class="n">entity_types</span><span class="p">,</span> <span class="n">supported_integral_types</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ffcx.element_interface</span><span class="w"> </span><span class="kn">import</span> <span class="n">tensor_product_factorisation</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ffcx.ir.elementtables</span><span class="w"> </span><span class="kn">import</span> <span class="n">interpolated_elements</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ffcx.ir.integral</span><span class="w"> </span><span class="kn">import</span> <span class="n">CommonExpressionIR</span><span class="p">,</span> <span class="n">TensorPart</span><span class="p">,</span> <span class="n">compute_integral_ir</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ffcx.ir.representationutils</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -791,7 +792,7 @@
         <span class="n">sum_factorization</span>
         <span class="ow">and</span> <span class="n">integral_type</span> <span class="o">==</span> <span class="s2">"cell"</span>
         <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">argument_elements</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span>
-        <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">has_tensor_product_factorisation</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">argument_elements</span><span class="p">)</span>
+        <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">tensor_product_factorisation</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">argument_elements</span><span class="p">)</span>
     <span class="p">)</span>
     <span class="k">for</span> <span class="n">integral</span> <span class="ow">in</span> <span class="n">integrals</span><span class="p">:</span>
         <span class="n">md</span> <span class="o">=</span> <span class="n">integral</span><span class="o">.</span><span class="n">metadata</span><span class="p">()</span> <span class="ow">or</span> <span class="p">{}</span>
@@ -1006,9 +1007,10 @@
 <span class="sd">        prefix: Namespace prefix for generated code.</span>
 <span class="sd">        options: Options for the intermediate representation. 'part': If the full tensor or</span>
 <span class="sd">            the diagonal of the tensor should be generated. Only valid for bi-linear forms.</span>
-<span class="sd">            'sum_factorization': If sum factorization should be used. Only has an effect on cell</span>
-<span class="sd">            integrals. 'table_atol',`table_rtol': Absolute and relative tolerance for clamping table</span>
-<span class="sd">            values at -1, 0 or 1.</span>
+<span class="sd">            'sum_factorization': When sum factorization should be used: 'always', 'never' or</span>
+<span class="sd">            'auto' (where estimated to pay). Only has an effect on cell integrals. 'table_atol',</span>
+<span class="sd">            `table_rtol': Absolute and relative tolerance for clamping table values at -1, 0</span>
+<span class="sd">            or 1.</span>
 <span class="sd">        visualise: If set, the image format in which to store the graph</span>
 <span class="sd">            representation of each integrand, e.g. "pdf" or "png"</span>
 
@@ -1124,6 +1126,13 @@
         <span class="k">if</span> <span class="n">diagonalise</span><span class="p">:</span>  <span class="c1"># Modify output tensor shape if diagonalizing</span>
             <span class="n">expression_ir</span><span class="p">[</span><span class="s2">"tensor_shape"</span><span class="p">]</span> <span class="o">=</span> <span class="n">expression_ir</span><span class="p">[</span><span class="s2">"tensor_shape"</span><span class="p">][:</span><span class="mi">1</span><span class="p">]</span>
 
+        <span class="n">sum_factorization</span> <span class="o">=</span> <span class="n">options</span><span class="p">[</span><span class="s2">"sum_factorization"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">sum_factorization</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"auto"</span><span class="p">,</span> <span class="s2">"always"</span><span class="p">,</span> <span class="s2">"never"</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Unknown sum_factorization value: </span><span class="si">{</span><span class="n">sum_factorization</span><span class="si">!r}</span><span class="s2">. "</span>
+                <span class="s2">"Use 'auto', 'always' or 'never'."</span>
+            <span class="p">)</span>
+
         <span class="c1"># Group integrals by quadrature rule by splitting them into separate integrands</span>
         <span class="n">grouped_integrands</span> <span class="o">=</span> <span class="n">_group_integrands_by_quadrature_rule</span><span class="p">(</span>
             <span class="n">itg_data</span><span class="o">.</span><span class="n">integrals</span><span class="p">,</span>
@@ -1131,7 +1140,7 @@
             <span class="n">integral_type</span><span class="p">,</span>
             <span class="n">ufl_cell</span><span class="p">,</span>
             <span class="c1"># Assembling the diagonal of a bilinear form uses ordinary quadrature</span>
-            <span class="n">options</span><span class="p">[</span><span class="s2">"sum_factorization"</span><span class="p">]</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">diagonalise</span><span class="p">,</span>
+            <span class="n">sum_factorization</span> <span class="o">!=</span> <span class="s2">"never"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">diagonalise</span><span class="p">,</span>
         <span class="p">)</span>
 
         <span class="c1"># Sum up all integrands for a given quadrature rule</span>

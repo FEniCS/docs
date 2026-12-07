@@ -577,9 +577,19 @@
                   
   <section id="sum-factorisation">
 <h1>Sum factorisation<a class="headerlink" href="#sum-factorisation" title="Link to this heading">#</a></h1>
-<p>FFCx enables sum factorisation by default wherever the elements and
-quadrature rule support it. The <code class="docutils literal notranslate"><span class="pre">sum_factorization</span></code> code-generation
-option defaults to <code class="docutils literal notranslate"><span class="pre">True</span></code>; applications do not need to set it explicitly.</p>
+<p>FFCx uses sum factorisation by default wherever the elements and
+quadrature rule support it and it is estimated to pay. The
+<code class="docutils literal notranslate"><span class="pre">sum_factorization</span></code> code-generation option takes three values:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> (the default): use sum factorisation where it is supported,
+except for bilinear forms with too few DOFs for it to pay (see
+<a class="reference internal" href="#automatic-fallback">Automatic fallback</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>: use sum factorisation wherever it is supported.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;never&quot;</span></code>: always use ordinary quadrature.</p></li>
+</ul>
+<p>The former values <code class="docutils literal notranslate"><span class="pre">True</span></code> and <code class="docutils literal notranslate"><span class="pre">False</span></code> are deprecated. They mean
+<code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;never&quot;</span></code>, with a <code class="docutils literal notranslate"><span class="pre">FutureWarning</span></code>.</p>
+<p>Applications do not need to set it explicitly.</p>
 <p>For eligible cell integrals, FFCx evaluates coefficients, the spatial
 coordinate and the cell Jacobian on the tensor-product quadrature rule, then
 contracts the argument tables one direction at a time. This reduces the
@@ -593,9 +603,13 @@ hexahedra, with argument elements whose basis tables admit a supported
 tensor-product representation and a tensor-product quadrature rule.
 FFCx constructs tensor-product rules for the supported quadrature schemes
 on these cells.</p>
-<p>FFCx preserves the supplied element’s degree-of-freedom (DOF) ordering.
-Use Basix’s <code class="docutils literal notranslate"><span class="pre">create_tp_element</span></code> to create an element with tensor-product
-DOF ordering, then wrap it for UFL:</p>
+<p>Lagrange and discontinuous Lagrange elements created with
+<code class="docutils literal notranslate"><span class="pre">basix.ufl.element</span></code> are sum factorised. They number their degrees of
+freedom (DOFs) by mesh entity, so the generated kernel reorders the DOFs
+it reads into tensor-product order and maps its contributions back to the
+element’s DOFs. FFCx preserves the supplied element’s DOF ordering.
+Elements created with Basix’s <code class="docutils literal notranslate"><span class="pre">create_tp_element</span></code> number their DOFs in
+tensor-product order, which avoids the reordering:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">basix</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">basix.ufl</span>
 
@@ -641,6 +655,25 @@ disabling the option. A coefficient or geometry table without tensor
 factors can still be evaluated normally inside a supported contraction.
 FFCx also uses ordinary quadrature when a kernel’s arrays would not fit the
 stack limit described below.</p>
+<p>With few DOFs, contracting one direction at a time saves little work, and
+its loops cost more per operation than ordinary quadrature’s. For a
+bilinear form, and with <code class="docutils literal notranslate"><span class="pre">sum_factorization</span></code> left at <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, FFCx
+estimates the multiply-adds that contracting the argument tables takes each
+way, and uses sum factorisation only if it cuts them by at least the factor
+<code class="docutils literal notranslate"><span class="pre">sum_factorization_min_speedup</span></code>, which defaults to <code class="docutils literal notranslate"><span class="pre">1.33</span></code>. Low degree
+forms with several terms, such as a Poisson operator with degree 1 elements
+on quadrilaterals, then use ordinary quadrature. Linear forms are always sum factorised, since evaluating their
+coefficients one direction at a time pays even at low degree. So are
+bilinear forms with degree 1 arguments on a rule with two points in each
+direction (<code class="docutils literal notranslate"><span class="pre">quadrature_degree</span></code> 2 or 3) whose terms each contain a
+derivative, such as Poisson and elasticity operators: FFCx then expands the
+contraction into scalar code that shares equal sums, which does much less
+work than the estimate assumes. The expansion is limited to keep the kernel
+within the instruction cache, so elasticity on hexahedra keeps ordinary
+quadrature, and uses the loop contraction if sum factorisation is
+requested. Set
+<code class="docutils literal notranslate"><span class="pre">sum_factorization</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code> to use sum factorisation wherever it
+is available.</p>
 </section>
 <section id="stack-usage">
 <h2>Stack usage<a class="headerlink" href="#stack-usage" title="Link to this heading">#</a></h2>
@@ -683,24 +716,26 @@ safe for 128 KiB threads. Raise it, or set it to <code class="docutils literal n
 threads with large stacks, such as the main thread, and the fastest kernels
 at high degree matter more.</p>
 </section>
-<section id="disabling-sum-factorisation">
-<h2>Disabling sum factorisation<a class="headerlink" href="#disabling-sum-factorisation" title="Link to this heading">#</a></h2>
+<section id="requiring-or-disabling-sum-factorisation">
+<h2>Requiring or disabling sum factorisation<a class="headerlink" href="#requiring-or-disabling-sum-factorisation" title="Link to this heading">#</a></h2>
 <p>To use ordinary quadrature explicitly with the FFCx JIT:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">compiled_forms</span><span class="p">,</span> <span class="n">module</span><span class="p">,</span> <span class="n">code</span> <span class="o">=</span> <span class="n">compile_forms</span><span class="p">(</span>
-    <span class="p">[</span><span class="n">a</span><span class="p">],</span> <span class="n">options</span><span class="o">=</span><span class="p">{</span><span class="s2">"sum_factorization"</span><span class="p">:</span> <span class="kc">False</span><span class="p">}</span>
+    <span class="p">[</span><span class="n">a</span><span class="p">],</span> <span class="n">options</span><span class="o">=</span><span class="p">{</span><span class="s2">"sum_factorization"</span><span class="p">:</span> <span class="s2">"never"</span><span class="p">}</span>
 <span class="p">)</span>
 </pre></div>
 </div>
 <p>With DOLFINx, set the corresponding form compiler option:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">compiled_a</span> <span class="o">=</span> <span class="n">fem</span><span class="o">.</span><span class="n">form</span><span class="p">(</span>
-    <span class="n">a</span><span class="p">,</span> <span class="n">form_compiler_options</span><span class="o">=</span><span class="p">{</span><span class="s2">"sum_factorization"</span><span class="p">:</span> <span class="kc">False</span><span class="p">}</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">form_compiler_options</span><span class="o">=</span><span class="p">{</span><span class="s2">"sum_factorization"</span><span class="p">:</span> <span class="s2">"never"</span><span class="p">}</span>
 <span class="p">)</span>
 </pre></div>
 </div>
 <p>From the command line:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">ffcx --no-sum_factorization forms.py</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">ffcx --sum_factorization never forms.py</span>
 </pre></div>
 </div>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code> in place of <code class="docutils literal notranslate"><span class="pre">&quot;never&quot;</span></code> to use sum factorisation wherever
+it is supported, whatever the estimated cost.</p>
 <p>This option controls kernel generation. C compiler flags are configured
 separately; see <a class="reference internal" href="compiler-flags.html"><span class="doc">Compiler flags</span></a> for suggested optimization and FMA
 settings.</p>
@@ -757,7 +792,7 @@ settings.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#element-and-quadrature-requirements">Element and quadrature requirements</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#automatic-fallback">Automatic fallback</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#stack-usage">Stack usage</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#disabling-sum-factorisation">Disabling sum factorisation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#requiring-or-disabling-sum-factorisation">Requiring or disabling sum factorisation</a></li>
 </ul>
   </nav></div>
 

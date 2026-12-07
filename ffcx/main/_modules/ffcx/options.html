@@ -571,6 +571,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os.path</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pprint</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy.typing</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">npt</span>
@@ -586,12 +587,15 @@
         <span class="p">(</span><span class="s2">"float32"</span><span class="p">,</span> <span class="s2">"float64"</span><span class="p">,</span> <span class="s2">"complex64"</span><span class="p">,</span> <span class="s2">"complex128"</span><span class="p">),</span>
     <span class="p">),</span>
     <span class="s2">"sum_factorization"</span><span class="p">:</span> <span class="p">(</span>
-        <span class="nb">bool</span><span class="p">,</span>
-        <span class="kc">True</span><span class="p">,</span>
-        <span class="s2">"Use sum factorization where available for cell integrals of tensor product elements: "</span>
-        <span class="s2">"tabulate on a tensor product quadrature rule and contract one direction at a time, "</span>
-        <span class="s2">"at a cost of O(P^(2d+1)) for a bilinear form of degree P in dimension d."</span><span class="p">,</span>
-        <span class="kc">None</span><span class="p">,</span>
+        <span class="nb">str</span><span class="p">,</span>
+        <span class="s2">"auto"</span><span class="p">,</span>
+        <span class="s2">"When to use sum factorization for cell integrals of tensor product elements: tabulate "</span>
+        <span class="s2">"on a tensor product quadrature rule and contract one direction at a time, at a cost of "</span>
+        <span class="s2">"O(P^(2d+1)) for a bilinear form of degree P in dimension d. 'always' uses it wherever "</span>
+        <span class="s2">"available, 'never' never, and 'auto' where available and, for a bilinear form, "</span>
+        <span class="s2">"estimated to pay (see sum_factorization_min_speedup). The former values True and "</span>
+        <span class="s2">"False are deprecated, and mean 'always' and 'never'."</span><span class="p">,</span>
+        <span class="p">(</span><span class="s2">"auto"</span><span class="p">,</span> <span class="s2">"always"</span><span class="p">,</span> <span class="s2">"never"</span><span class="p">),</span>
     <span class="p">),</span>
     <span class="s2">"sum_factorization_stack_limit"</span><span class="p">:</span> <span class="p">(</span>
         <span class="nb">int</span><span class="p">,</span>
@@ -599,6 +603,16 @@
         <span class="s2">"Bytes of stack the arrays of a sum-factorised kernel may take. The integrand factors are "</span>
         <span class="s2">"cached and contracted in batches to stay within it, and ordinary quadrature is used if "</span>
         <span class="s2">"a single factor doesn't fit. 0 for no limit."</span><span class="p">,</span>
+        <span class="kc">None</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"sum_factorization_min_speedup"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="nb">float</span><span class="p">,</span>
+        <span class="mf">1.33</span><span class="p">,</span>
+        <span class="s2">"With sum_factorization 'auto', use sum factorization for a bilinear form only if it is "</span>
+        <span class="s2">"estimated to cut the multiply-adds contracting the integrand with the argument tables "</span>
+        <span class="s2">"by at least this factor. Its loops cost more per operation, so with few dofs ordinary "</span>
+        <span class="s2">"quadrature is faster. Degree 1 contractions on two-point rules expanded into scalar code "</span>
+        <span class="s2">"always pay."</span><span class="p">,</span>
         <span class="kc">None</span><span class="p">,</span>
     <span class="p">),</span>
     <span class="s2">"table_rtol"</span><span class="p">:</span> <span class="p">(</span>
@@ -729,6 +743,17 @@
     <span class="n">options</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">pwd_options</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">priority_options</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">options</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">priority_options</span><span class="p">)</span>
+
+    <span class="c1"># sum_factorization was a bool, True for 'always' and False for 'never'</span>
+    <span class="n">sum_factorization</span> <span class="o">=</span> <span class="n">options</span><span class="p">[</span><span class="s2">"sum_factorization"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">sum_factorization</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
+        <span class="n">replacement</span> <span class="o">=</span> <span class="s2">"always"</span> <span class="k">if</span> <span class="n">sum_factorization</span> <span class="k">else</span> <span class="s2">"never"</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"sum_factorization=</span><span class="si">{</span><span class="n">sum_factorization</span><span class="si">}</span><span class="s2"> is deprecated: use '</span><span class="si">{</span><span class="n">replacement</span><span class="si">}</span><span class="s2">'."</span><span class="p">,</span>
+            <span class="ne">FutureWarning</span><span class="p">,</span>
+            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">options</span><span class="p">[</span><span class="s2">"sum_factorization"</span><span class="p">]</span> <span class="o">=</span> <span class="n">replacement</span>
 
     <span class="n">logger</span><span class="o">.</span><span class="n">setLevel</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">options</span><span class="p">[</span><span class="s2">"verbosity"</span><span class="p">]))</span>  <span class="c1"># type: ignore</span>
     <span class="c1"># pformat dominates this function and runs on every JIT cache hit.</span>
