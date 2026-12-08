@@ -496,6 +496,7 @@
     <span class="s2">&quot;cell_num_entities&quot;</span><span class="p">,</span>
     <span class="s2">&quot;cell_num_vertices&quot;</span><span class="p">,</span>
     <span class="s2">&quot;compute_cell_centroids&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;compute_cell_orientations&quot;</span><span class="p">,</span>
     <span class="s2">&quot;compute_entity_permutations&quot;</span><span class="p">,</span>
     <span class="s2">&quot;compute_incident_entities&quot;</span><span class="p">,</span>
     <span class="s2">&quot;compute_midpoints&quot;</span><span class="p">,</span>
@@ -2511,6 +2512,69 @@
 <span class="sd">        Normal vectors, ``shape=(len(entities), 3)``.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="k">return</span> <span class="n">_cpp</span><span class="o">.</span><span class="n">mesh</span><span class="o">.</span><span class="n">cell_normals</span><span class="p">(</span><span class="n">msh</span><span class="o">.</span><span class="n">_cpp_object</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">entities</span><span class="p">)</span>  <span class="c1"># type: ignore[return-value]</span></div>
+
+
+
+<div class="viewcode-block" id="compute_cell_orientations">
+<a class="viewcode-back" href="../../generated/dolfinx.mesh.html#dolfinx.mesh.compute_cell_orientations">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">compute_cell_orientations</span><span class="p">(</span><span class="n">topology</span><span class="p">:</span> <span class="n">Topology</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">int8</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Compute a consistent orientation of the cells of a surface mesh.</span>
+
+<span class="sd">    The normal of a cell on a surface, e.g. :class:`ufl.CellNormal`,</span>
+<span class="sd">    follows the order of its vertices, so neighbouring cells may point</span>
+<span class="sd">    to opposite sides. This returns, for each cell, the sign that makes</span>
+<span class="sd">    them agree.</span>
+
+<span class="sd">    Cells connected through shared edges form a surface; cells meeting</span>
+<span class="sd">    only at a vertex are not connected. Each surface is oriented by its</span>
+<span class="sd">    cell with the lowest global index (which gets ``1``), so the</span>
+<span class="sd">    orientation is partition dependent.</span>
+
+<span class="sd">    A consistent normal, e.g. for the surface curl</span>
+<span class="sd">    ``rot(w) = dot(n, curl(w))`` of a vector field ``w``, is then</span>
+
+<span class="sd">    .. code-block:: python</span>
+
+<span class="sd">        o = compute_cell_orientations(msh.topology)</span>
+<span class="sd">        Q = dolfinx.fem.functionspace(msh, (&quot;DG&quot;, 0))</span>
+<span class="sd">        o_h = dolfinx.fem.Function(Q)</span>
+<span class="sd">        o_h.x.array[Q.dofmap.list[:, 0]] = o</span>
+<span class="sd">        n = o_h * ufl.CellNormal(msh)</span>
+
+<span class="sd">    Warning:</span>
+<span class="sd">        The values are in local cell order. The degrees-of-freedom of a</span>
+<span class="sd">        piecewise constant space are not guaranteed to follow that</span>
+<span class="sd">        order, as the dofmap may be reordered. Assign the values</span>
+<span class="sd">        through its dofmap, as above, rather than with</span>
+<span class="sd">        ``o_h.x.array[:] = o``.</span>
+
+<span class="sd">    Note:</span>
+<span class="sd">        Collective. Creates the edges, the cell-to-edge connectivity and</span>
+<span class="sd">        the edge permutations if not already created.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        topology: Topology of a mesh of triangles or quadrilaterals.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        For each owned and ghost cell, in local cell order, ``1`` if its</span>
+<span class="sd">        vertex order agrees with the orientation of its surface and</span>
+<span class="sd">        ``-1`` otherwise.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        ValueError: If the topological dimension is not 2.</span>
+<span class="sd">        RuntimeError: If the surface cannot be oriented, e.g. a Möbius</span>
+<span class="sd">            strip, or an edge is shared by more than two cells.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="c1"># Checked before creating connectivities, which would be wasted or</span>
+    <span class="c1"># fail on a mesh that is not a surface. C++ raises the same error.</span>
+    <span class="k">if</span> <span class="n">topology</span><span class="o">.</span><span class="n">dim</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="s2">&quot;Cell orientations need a surface mesh (topological dimension 2), &quot;</span>
+            <span class="sa">f</span><span class="s2">&quot;not dimension </span><span class="si">{</span><span class="n">topology</span><span class="o">.</span><span class="n">dim</span><span class="si">}</span><span class="s2">.&quot;</span>
+        <span class="p">)</span>
+    <span class="n">topology</span><span class="o">.</span><span class="n">create_connectivity</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">topology</span><span class="o">.</span><span class="n">create_entity_permutations</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_cpp</span><span class="o">.</span><span class="n">mesh</span><span class="o">.</span><span class="n">compute_cell_orientations</span><span class="p">(</span><span class="n">topology</span><span class="o">.</span><span class="n">_cpp_object</span><span class="p">)</span></div>
 
 
 
