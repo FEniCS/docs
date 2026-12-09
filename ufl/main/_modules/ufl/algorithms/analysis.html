@@ -25,24 +25,24 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../../../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../../../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-codeautolink.css?v=b2176991" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../../../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
     <script src="../../../_static/documentation_options.js?v=c9ec824b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = '_modules/ufl/algorithms/analysis';</script>
     <script>
-        DOCUMENTATION_OPTIONS.theme_version = '0.24.0';
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://docs.fenicsproject.org/ufl/switcher.json';
         DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
@@ -404,6 +404,7 @@
 <span class="c1"># Modified by Anders Logg, 2009-2010.</span>
 <span class="c1"># Modified by Johan Hake, 2010.</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">chain</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algorithms.traversal</span><span class="w"> </span><span class="kn">import</span> <span class="n">iter_expressions</span>
@@ -414,7 +415,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.core.expr</span><span class="w"> </span><span class="kn">import</span> <span class="n">Expr</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.core.terminal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Terminal</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.corealg.traversal</span><span class="w"> </span><span class="kn">import</span> <span class="n">traverse_unique_terminals</span><span class="p">,</span> <span class="n">unique_pre_traversal</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mesh</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractDomain</span><span class="p">,</span> <span class="n">Mesh</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.finiteelement</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractFiniteElement</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.form</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseForm</span><span class="p">,</span> <span class="n">Form</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeometricQuantity</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.utils.sorting</span><span class="w"> </span><span class="kn">import</span> <span class="n">sorted_by_count</span><span class="p">,</span> <span class="n">topological_sorting</span>
@@ -697,6 +699,54 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">extract_component_element</span><span class="p">(</span>
+    <span class="n">element</span><span class="p">:</span> <span class="n">AbstractFiniteElement</span><span class="p">,</span> <span class="n">domain</span><span class="p">:</span> <span class="n">AbstractDomain</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="nb">int</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AbstractFiniteElement</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Extract the sub-element holding a flat physical component of an element.</span>
+
+<span class="sd">    Recurses into sub-elements that tile the physical value of the</span>
+<span class="sd">    element, as those of mixed and blocked elements do. Sizes are</span>
+<span class="sd">    physical, so a Piola-mapped sub-element on a manifold is counted with</span>
+<span class="sd">    its physical, not reference, value size. An element whose</span>
+<span class="sd">    sub-elements do not tile its value, e.g. a symmetric element, is</span>
+<span class="sd">    returned whole.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        element: The element.</span>
+<span class="sd">        domain: The domain of the element, a mesh sequence for an</span>
+<span class="sd">            element on one, or ``None`` for a function space without a</span>
+<span class="sd">            domain.</span>
+<span class="sd">        component: Flat index into the physical value of the element.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The sub-element holding the component, or ``element`` if it has</span>
+<span class="sd">        no sub-elements tiling its value.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">element</span><span class="o">.</span><span class="n">num_sub_elements</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">element</span>
+    <span class="n">domains</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">AbstractDomain</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">domain</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># A function space without a domain can only hold identity</span>
+        <span class="c1"># pullbacks, for which physical and reference sizes coincide.</span>
+        <span class="n">domains</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">element</span><span class="o">.</span><span class="n">num_sub_elements</span>
+        <span class="n">sizes</span> <span class="o">=</span> <span class="p">[</span><span class="n">e</span><span class="o">.</span><span class="n">reference_value_size</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">sub_elements</span><span class="p">]</span>
+        <span class="n">total</span> <span class="o">=</span> <span class="n">element</span><span class="o">.</span><span class="n">reference_value_size</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">domains</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">domain</span><span class="o">.</span><span class="n">iterable_like</span><span class="p">(</span><span class="n">element</span><span class="p">))</span>
+        <span class="n">sizes</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">math</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">pullback</span><span class="o">.</span><span class="n">physical_value_shape</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">d</span><span class="p">))</span>
+            <span class="k">for</span> <span class="n">e</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">sub_elements</span><span class="p">,</span> <span class="n">domains</span><span class="p">)</span>
+        <span class="p">]</span>
+        <span class="n">total</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">pullback</span><span class="o">.</span><span class="n">physical_value_shape</span><span class="p">(</span><span class="n">element</span><span class="p">,</span> <span class="n">domain</span><span class="p">))</span>
+    <span class="k">if</span> <span class="nb">sum</span><span class="p">(</span><span class="n">sizes</span><span class="p">)</span> <span class="o">!=</span> <span class="n">total</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">element</span>
+    <span class="k">for</span> <span class="n">e</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">size</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">sub_elements</span><span class="p">,</span> <span class="n">domains</span><span class="p">,</span> <span class="n">sizes</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">component</span> <span class="o">&lt;</span> <span class="n">size</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">extract_component_element</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">component</span><span class="p">)</span>
+        <span class="n">component</span> <span class="o">-=</span> <span class="n">size</span>
+    <span class="k">raise</span> <span class="ne">IndexError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Component out of range for </span><span class="si">{</span><span class="n">element</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="sort_elements">
 <a class="viewcode-back" href="../../../api/api-algorithms.html#ufl.algorithms.sort_elements">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">sort_elements</span><span class="p">(</span><span class="n">elements</span><span class="p">):</span>
@@ -754,8 +804,8 @@
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -788,7 +838,7 @@
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>
