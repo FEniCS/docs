@@ -9,7 +9,7 @@ var searchData=
   ['cell_5fentity_5ftype_6',['cell_entity_type',['../dd/d7d/namespacedolfinx_1_1mesh.html#af6c5ded047de7dd7e734aa989f72ad61',1,'dolfinx::mesh']]],
   ['cell_5ffacet_5ftype_7',['cell_facet_type',['../dd/d7d/namespacedolfinx_1_1mesh.html#a0e67602179616e040929249f55af2594',1,'dolfinx::mesh']]],
   ['cell_5finfo_8',['cell_info',['../d1/d8a/structdolfinx_1_1fem_1_1FormArgument.html#a4caa10594f84f8337891b651efe85241',1,'dolfinx::fem::FormArgument']]],
-  ['cell_5fnormals_9',['cell_normals',['../dd/d7d/namespacedolfinx_1_1mesh.html#a67fa456882009e9a0025061837b40e55',1,'dolfinx::mesh']]],
+  ['cell_5fnormals_9',['cell_normals',['../dd/d7d/namespacedolfinx_1_1mesh.html#a72951c7df06d0958c2d23c68917367e6',1,'dolfinx::mesh']]],
   ['cell_5fnum_5fentities_10',['cell_num_entities',['../dd/d7d/namespacedolfinx_1_1mesh.html#abe2926fe64174120b2e865e0b7bf9946',1,'dolfinx::mesh']]],
   ['cell_5fshape_11',['cell_shape',['../d9/d35/classdolfinx_1_1fem_1_1CoordinateElement.html#a3d4783852805a751dadcc57ba4715094',1,'dolfinx::fem::CoordinateElement']]],
   ['cell_5ftype_12',['cell_type',['../df/d27/classdolfinx_1_1fem_1_1FiniteElement.html#ae764f3c89a15da5f05a413ceec934014',1,'dolfinx::fem::FiniteElement::cell_type()'],['../da/d02/classdolfinx_1_1mesh_1_1Topology.html#a4ca14ffe342f7227446a296f3b9c0a19',1,'dolfinx::mesh::Topology::cell_type()']]],
@@ -66,7 +66,7 @@ var searchData=
   ['compute_5fjacobian_5finverse_63',['compute_jacobian_inverse',['../d9/d35/classdolfinx_1_1fem_1_1CoordinateElement.html#a3d48964ab2390ef03e5f141f54b1882f',1,'dolfinx::fem::CoordinateElement']]],
   ['compute_5flocal_5fto_5fglobal_64',['compute_local_to_global',['../d1/d52/namespacedolfinx_1_1graph_1_1build.html#abb5b31c983ae23a599fd09383cf003b3',1,'dolfinx::graph::build']]],
   ['compute_5flocal_5fto_5flocal_65',['compute_local_to_local',['../d1/d52/namespacedolfinx_1_1graph_1_1build.html#ace15f6925ed85b175a7e32ef2ad46d3a',1,'dolfinx::graph::build']]],
-  ['compute_5fmidpoints_66',['compute_midpoints',['../dd/d7d/namespacedolfinx_1_1mesh.html#ad4dbbf93d4d231f00b543bf8cc9fece7',1,'dolfinx::mesh']]],
+  ['compute_5fmidpoints_66',['compute_midpoints',['../dd/d7d/namespacedolfinx_1_1mesh.html#a446ca5fda28a614775d66ec0e604394d',1,'dolfinx::mesh']]],
   ['compute_5fmixed_5fcell_5fpairs_67',['compute_mixed_cell_pairs',['../dd/d7d/namespacedolfinx_1_1mesh.html#ad451e1d60af5b31e3d8fc950f35ee31c',1,'dolfinx::mesh']]],
   ['compute_5fowned_5findices_68',['compute_owned_indices',['../d7/de1/namespacedolfinx_1_1common.html#aeae75333c6433406973347754f7cfaf4',1,'dolfinx::common']]],
   ['compute_5frefinement_5fdata_69',['compute_refinement_data',['../df/dfe/namespacedolfinx_1_1refinement_1_1plaza.html#aa249aae0994eb212138ad11016150709',1,'dolfinx::refinement::plaza']]],
@@ -125,5 +125,6 @@ var searchData=
   ['create_5fvector_5fnest_122',['create_vector_nest',['../d4/d44/namespacedolfinx_1_1fem_1_1petsc.html#ad698bc5002fb92a75274994209bb7531',1,'dolfinx::fem::petsc']]],
   ['create_5fvector_5fwrap_123',['create_vector_wrap',['../d6/d2f/namespacedolfinx_1_1la_1_1petsc.html#a226d98ade8c930503d8fa66f72443aed',1,'dolfinx::la::petsc::create_vector_wrap(const common::IndexMap &amp;map, int bs, std::span&lt; const PetscScalar &gt; x)'],['../d6/d2f/namespacedolfinx_1_1la_1_1petsc.html#abe2bda86854477514c3e87dedc41cda3',1,'dolfinx::la::petsc::create_vector_wrap(const la::Vector&lt; V &gt; &amp;x)']]],
   ['create_5fvectors_124',['create_vectors',['../d6/d2f/namespacedolfinx_1_1la_1_1petsc.html#a735a0258684b974c1def705e30752998',1,'dolfinx::la::petsc']]],
-  ['create_5fvtk_5fschema_125',['create_vtk_schema',['../df/d34/ADIOS2Writers_8h.html#aaf4e464d86ae06134a689939019da539',1,'dolfinx::io::impl_vtx']]]
+  ['create_5fvtk_5fschema_125',['create_vtk_schema',['../df/d34/ADIOS2Writers_8h.html#aaf4e464d86ae06134a689939019da539',1,'dolfinx::io::impl_vtx']]],
+  ['csr_5fposition_126',['csr_position',['../d8/d02/namespacedolfinx_1_1la_1_1impl.html#a13c95bbc426eb5dc7194dffe460f71d5',1,'dolfinx::la::impl']]]
 ];
