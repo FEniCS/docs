@@ -14,7 +14,7 @@ import filecmp
 import os
 import sys
 
-from make_versions import PROJECTS
+from make_versions import PROJECTS, published_folders
 
 MARKER = b"<!-- fenics-version-switcher -->"
 TAG = MARKER + b'<script src="/_fenics/version-switcher.js" defer></script>\n'
@@ -59,13 +59,19 @@ def verify(site, original):
     """Return a list of differences that are not the injected switcher."""
     errors = []
     site_files = all_files(site) - NEW_FILES
-    original_files = project_files(original)
+    original_files = {
+        os.path.join(project, folder, path)
+        for project in PROJECTS
+        for folder in published_folders(os.path.join(original, project))
+        for path in all_files(os.path.join(original, project, folder))
+    }
     for path in sorted(original_files - site_files):
         errors.append(f"missing: {path}")
     for path in sorted(site_files):
         a = os.path.join(site, path)
         b = os.path.join(original, path)
-        if not os.path.isfile(b):
+        outside_selection = path.split(os.sep, 1)[0] in PROJECTS and path not in original_files
+        if outside_selection or not os.path.isfile(b):
             errors.append(f"unexpected new file: {path}")
         elif path.endswith(".html"):
             with open(a, "rb") as f:

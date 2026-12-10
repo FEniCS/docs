@@ -28,6 +28,21 @@ def parse_version(name):
         return None
 
 
+def published_folders(project):
+    """Select main and all builds in the project's four newest minor series."""
+    tags = {}
+    folders = []
+    for name in sorted(os.listdir(project)):
+        if not os.path.isdir(os.path.join(project, name)):
+            continue
+        if name == "main":
+            folders.append(name)
+        elif (version := parse_version(name)) is not None:
+            tags[name] = (version.major, version.minor)
+    series = sorted(set(tags.values()), reverse=True)[:4]
+    return folders + [name for name, minor in tags.items() if minor in series]
+
+
 def release(name):
     """Return the release of a version folder, i.e. its name without .postN.
 
