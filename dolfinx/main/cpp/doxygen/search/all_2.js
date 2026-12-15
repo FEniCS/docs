@@ -49,7 +49,7 @@ var searchData=
   ['compute_5fcolliding_5fcells_46',['compute_colliding_cells',['../de/d27/namespacedolfinx_1_1geometry.html#a592bcd23f2c31129b4856e3eb9f8f248',1,'dolfinx::geometry']]],
   ['compute_5fcollisions_47',['compute_collisions',['../de/d27/namespacedolfinx_1_1geometry.html#a3b1527656969a2a27f37908b2721a210',1,'dolfinx::geometry::compute_collisions(const BoundingBoxTree&lt; T &gt; &amp;tree0, const BoundingBoxTree&lt; T &gt; &amp;tree1)'],['../de/d27/namespacedolfinx_1_1geometry.html#ae098a182e61a4850db03c308103189c9',1,'dolfinx::geometry::compute_collisions(const BoundingBoxTree&lt; T &gt; &amp;tree, std::span&lt; const T &gt; points)']]],
   ['compute_5fconnectivity_48',['compute_connectivity',['../dd/d7d/namespacedolfinx_1_1mesh.html#a86452baf0d97bcbb8ffee0131c8338eb',1,'dolfinx::mesh']]],
-  ['compute_5fdestination_5franks_49',['compute_destination_ranks',['../d9/d69/namespacedolfinx_1_1graph.html#af7d0e6babf5258e71e57a0ae11bd7c75',1,'dolfinx::graph']]],
+  ['compute_5fdestination_5franks_49',['compute_destination_ranks',['../d9/d69/namespacedolfinx_1_1graph.html#a85fe72b5c94ddd2743964cdb045b6113',1,'dolfinx::graph']]],
   ['compute_5fdistance_5fgjk_50',['compute_distance_gjk',['../de/d27/namespacedolfinx_1_1geometry.html#aea940590e07b10fa50fa4a2c07535a68',1,'dolfinx::geometry']]],
   ['compute_5fdistances_5fgjk_51',['compute_distances_gjk',['../de/d27/namespacedolfinx_1_1geometry.html#ab030a3d13de8d97cc22682750f5562af',1,'dolfinx::geometry']]],
   ['compute_5fentities_52',['compute_entities',['../dd/d7d/namespacedolfinx_1_1mesh.html#ab9e546a917fa45c7732c14a6d047f55b',1,'dolfinx::mesh']]],
