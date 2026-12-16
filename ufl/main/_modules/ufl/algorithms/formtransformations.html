@@ -407,21 +407,44 @@
 <span class="c1"># Modified by Jørgen S. Dokken, 2025.</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">singledispatchmethod</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">Conj</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algorithms.formsplitter</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract_blocks</span>
 
 <span class="c1"># Other algorithms:</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algorithms.map_integrands</span><span class="w"> </span><span class="kn">import</span> <span class="n">map_integrands</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algorithms.replace</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algorithms.transformer</span><span class="w"> </span><span class="kn">import</span> <span class="n">Transformer</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.argument</span><span class="w"> </span><span class="kn">import</span> <span class="n">Argument</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.coefficient</span><span class="w"> </span><span class="kn">import</span> <span class="n">Coefficient</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.constantvalue</span><span class="w"> </span><span class="kn">import</span> <span class="n">Zero</span>
-
-<span class="c1"># All classes:</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.classes</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Argument</span><span class="p">,</span>
+    <span class="n">CellAvg</span><span class="p">,</span>
+    <span class="n">Coefficient</span><span class="p">,</span>
+    <span class="n">ComponentTensor</span><span class="p">,</span>
+    <span class="n">Conditional</span><span class="p">,</span>
+    <span class="n">Conj</span><span class="p">,</span>
+    <span class="n">Division</span><span class="p">,</span>
+    <span class="n">Dot</span><span class="p">,</span>
+    <span class="n">Expr</span><span class="p">,</span>
+    <span class="n">FacetAvg</span><span class="p">,</span>
+    <span class="n">Form</span><span class="p">,</span>
+    <span class="n">Grad</span><span class="p">,</span>
+    <span class="n">Imag</span><span class="p">,</span>
+    <span class="n">Indexed</span><span class="p">,</span>
+    <span class="n">IndexSum</span><span class="p">,</span>
+    <span class="n">Inner</span><span class="p">,</span>
+    <span class="n">ListTensor</span><span class="p">,</span>
+    <span class="n">NegativeRestricted</span><span class="p">,</span>
+    <span class="n">Outer</span><span class="p">,</span>
+    <span class="n">PositiveRestricted</span><span class="p">,</span>
+    <span class="n">Product</span><span class="p">,</span>
+    <span class="n">Real</span><span class="p">,</span>
+    <span class="n">Sum</span><span class="p">,</span>
+    <span class="n">Variable</span><span class="p">,</span>
+    <span class="n">Zero</span><span class="p">,</span>
+    <span class="n">ZeroBaseForm</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.core.expr</span><span class="w"> </span><span class="kn">import</span> <span class="n">ufl_err_str</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.form</span><span class="w"> </span><span class="kn">import</span> <span class="n">Form</span><span class="p">,</span> <span class="n">ZeroBaseForm</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.corealg.dag_traverser</span><span class="w"> </span><span class="kn">import</span> <span class="n">DAGTraverser</span>
 
 <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"ufl"</span><span class="p">)</span>
 
@@ -445,55 +468,64 @@
     <span class="k">return</span> <span class="n">Zero</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">ufl_free_indices</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">ufl_index_dimensions</span><span class="p">)</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">PartExtracter</span><span class="p">(</span><span class="n">Transformer</span><span class="p">):</span>
+<span class="n">Part</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Expr</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">[</span><span class="n">Argument</span><span class="p">]]</span>
+<span class="sd">"""The part of an expression and the Arguments that it provides."""</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PartExtracter</span><span class="p">(</span><span class="n">DAGTraverser</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""PartExtracter extracts those parts of a form that contain the given argument(s)."""</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">arguments</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">arguments</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Argument</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Initialise."""</span>
-        <span class="n">Transformer</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_want</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">arguments</span><span class="p">)</span>
+        <span class="c1"># The results are (part, provides) pairs built afresh for each node;</span>
+        <span class="c1"># interning them with the result cache would save no memory.</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">compress</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_want</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">arguments</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">expr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to expr.</span>
+    <span class="nd">@singledispatchmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Expr</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Extract the part of ``o`` that provides the wanted Arguments."""</span>
+        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
 
-<span class="sd">        The default is a nonlinear operator not accepting any Arguments among its children.</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Expr</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Expr</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Extract the part of a nonlinear operator or a terminal.</span>
+
+<span class="sd">        A nonlinear operator does not accept any Arguments among its children.</span>
 <span class="sd">        """</span>
-        <span class="k">if</span> <span class="n">_expr_has_terminal_types</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">Argument</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Found Argument in </span><span class="si">{</span><span class="n">ufl_err_str</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="si">}</span><span class="s2">, this is an invalid expression."</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">set</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">_expr_has_terminal_types</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">Argument</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Found Argument in </span><span class="si">{</span><span class="n">ufl_err_str</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="si">}</span><span class="s2">, this is an invalid expression."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">())</span>
 
-    <span class="c1"># Terminals that are not Variables or Arguments behave as default</span>
-    <span class="c1"># expr-s.</span>
-    <span class="n">terminal</span> <span class="o">=</span> <span class="n">expr</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">variable</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Variable</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Variable</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return relevant parts of this variable."""</span>
         <span class="c1"># Extract parts/provides from this variable's expression</span>
-        <span class="n">expression</span><span class="p">,</span> <span class="n">label</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
-        <span class="n">part</span><span class="p">,</span> <span class="n">provides</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">expression</span><span class="p">)</span>
+        <span class="n">expression</span><span class="p">,</span> <span class="n">label</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="n">part</span><span class="p">,</span> <span class="n">provides</span> <span class="o">=</span> <span class="bp">self</span><span class="p">(</span><span class="n">expression</span><span class="p">)</span>
 
         <span class="c1"># If the extracted part is zero or we provide more than we</span>
         <span class="c1"># want, return zero</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="n">Zero</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">provides</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_want</span><span class="p">):</span>
-            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="nb">set</span><span class="p">())</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">o</span><span class="p">),</span> <span class="nb">frozenset</span><span class="p">())</span>
 
-        <span class="c1"># Reuse varible if possible (or reconstruct from part)</span>
-        <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_possible</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">part</span><span class="p">,</span> <span class="n">label</span><span class="p">)</span>
+        <span class="c1"># Reuse variable if possible (or reconstruct from part)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">part</span><span class="p">,</span> <span class="n">label</span><span class="p">),</span> <span class="n">provides</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">provides</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">argument</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Argument</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Argument</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return itself unless itself provides too much."""</span>
         <span class="c1"># An argument provides itself</span>
-        <span class="n">provides</span> <span class="o">=</span> <span class="p">{</span><span class="n">x</span><span class="p">}</span>
+        <span class="n">provides</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">((</span><span class="n">o</span><span class="p">,))</span>
 
         <span class="c1"># If we provide more than we want, return zero</span>
         <span class="k">if</span> <span class="n">provides</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_want</span><span class="p">:</span>
-            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="nb">set</span><span class="p">())</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">o</span><span class="p">),</span> <span class="nb">frozenset</span><span class="p">())</span>
 
-        <span class="k">return</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">provides</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">provides</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">sum</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Sum</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Sum</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return the terms that might eventually yield the correct parts(!).</span>
 
 <span class="sd">        The logic required for sums is a bit elaborate:</span>
@@ -518,14 +550,14 @@
 <span class="sd">        there are terms providing different sets of same size -&gt; throw</span>
 <span class="sd">        error (e.g. Argument(-1) + Argument(-2)).</span>
 <span class="sd">        """</span>
-        <span class="n">parts_that_provide</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">parts_that_provide</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">frozenset</span><span class="p">[</span><span class="n">Argument</span><span class="p">],</span> <span class="nb">list</span><span class="p">[</span><span class="n">Expr</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
 
         <span class="c1"># 1. Skip terms that provide too much</span>
-        <span class="n">original_terms</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="n">original_terms</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
         <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">original_terms</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span>
         <span class="k">for</span> <span class="n">term</span> <span class="ow">in</span> <span class="n">original_terms</span><span class="p">:</span>
             <span class="c1"># Visit this term in the sum</span>
-            <span class="n">part</span><span class="p">,</span> <span class="n">term_provides</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">term</span><span class="p">)</span>
+            <span class="n">part</span><span class="p">,</span> <span class="n">term_provides</span> <span class="o">=</span> <span class="bp">self</span><span class="p">(</span><span class="n">term</span><span class="p">)</span>
 
             <span class="c1"># If this part is zero or it provides more than we want,</span>
             <span class="c1"># skip it</span>
@@ -533,19 +565,15 @@
                 <span class="k">continue</span>
 
             <span class="c1"># Add the contributions from this part to temporary list</span>
-            <span class="n">term_provides</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">term_provides</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">term_provides</span> <span class="ow">in</span> <span class="n">parts_that_provide</span><span class="p">:</span>
-                <span class="n">parts_that_provide</span><span class="p">[</span><span class="n">term_provides</span><span class="p">]</span> <span class="o">+=</span> <span class="p">[</span><span class="n">part</span><span class="p">]</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">parts_that_provide</span><span class="p">[</span><span class="n">term_provides</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">part</span><span class="p">]</span>
+            <span class="n">parts_that_provide</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">term_provides</span><span class="p">,</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">part</span><span class="p">)</span>
 
         <span class="c1"># 2. If there are no remaining terms, return zero</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">parts_that_provide</span><span class="p">:</span>
-            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="nb">set</span><span class="p">())</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">o</span><span class="p">),</span> <span class="nb">frozenset</span><span class="p">())</span>
 
         <span class="c1"># 3. Return the terms that provide the biggest set</span>
-        <span class="n">most_provided</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span>
-        <span class="k">for</span> <span class="n">provideds</span><span class="p">,</span> <span class="n">parts</span> <span class="ow">in</span> <span class="n">parts_that_provide</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>  <span class="c1"># TODO: Just sort instead?</span>
+        <span class="n">most_provided</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="n">Argument</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">provideds</span> <span class="ow">in</span> <span class="n">parts_that_provide</span><span class="p">:</span>  <span class="c1"># TODO: Just sort instead?</span>
             <span class="c1"># Throw error if size of sets are equal (and not zero)</span>
             <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">provideds</span><span class="p">)</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">most_provided</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">most_provided</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Don't know what to do with sums with different Arguments."</span><span class="p">)</span>
@@ -555,25 +583,26 @@
 
         <span class="n">terms</span> <span class="o">=</span> <span class="n">parts_that_provide</span><span class="p">[</span><span class="n">most_provided</span><span class="p">]</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">terms</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
-            <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_possible</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="o">*</span><span class="n">terms</span><span class="p">)</span>
+            <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="o">*</span><span class="n">terms</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="p">(</span><span class="n">x</span><span class="p">,)</span> <span class="o">=</span> <span class="n">terms</span>
 
         <span class="k">return</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">most_provided</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">product</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="o">*</span><span class="n">ops</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to product.</span>
-
-<span class="sd">        Note: Product is a visit-children-first handler. ops are</span>
-<span class="sd">        the visited factors.</span>
-<span class="sd">        """</span>
-        <span class="n">provides</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Product</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Inner</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Outer</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Dot</span><span class="p">)</span>
+    <span class="nd">@DAGTraverser</span><span class="o">.</span><span class="n">postorder</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Expr</span><span class="p">,</span> <span class="o">*</span><span class="n">ops</span><span class="p">:</span> <span class="n">Part</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Extract the parts of a product of factors."""</span>
+        <span class="n">provides</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="n">Argument</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span>
         <span class="n">factors</span> <span class="o">=</span> <span class="p">[]</span>
 
         <span class="k">for</span> <span class="n">factor</span><span class="p">,</span> <span class="n">factor_provides</span> <span class="ow">in</span> <span class="n">ops</span><span class="p">:</span>
             <span class="c1"># If any factor is zero, return</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">factor</span><span class="p">,</span> <span class="n">Zero</span><span class="p">):</span>
-                <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="nb">set</span><span class="p">())</span>
+                <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">o</span><span class="p">),</span> <span class="nb">frozenset</span><span class="p">())</span>
 
             <span class="c1"># Add factor to factors and extend provides</span>
             <span class="n">factors</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">factor</span><span class="p">)</span>
@@ -581,127 +610,106 @@
 
             <span class="c1"># If we provide more than we want, return zero</span>
             <span class="k">if</span> <span class="n">provides</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_want</span><span class="p">:</span>
-                <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="n">provides</span><span class="p">)</span>
+                <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">o</span><span class="p">),</span> <span class="n">provides</span><span class="p">)</span>
 
         <span class="c1"># Reuse product if possible (or reconstruct from factors)</span>
-        <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_possible</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="o">*</span><span class="n">factors</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="o">*</span><span class="n">factors</span><span class="p">),</span> <span class="n">provides</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">provides</span><span class="p">)</span>
-
-    <span class="c1"># inner, outer and dot all behave as product</span>
-    <span class="n">inner</span> <span class="o">=</span> <span class="n">product</span>
-    <span class="n">outer</span> <span class="o">=</span> <span class="n">product</span>
-    <span class="n">dot</span> <span class="o">=</span> <span class="n">product</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">division</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Division</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Division</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return parts_of_numerator/denominator."""</span>
         <span class="c1"># Get numerator and denominator</span>
-        <span class="n">numerator</span><span class="p">,</span> <span class="n">denominator</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="n">numerator</span><span class="p">,</span> <span class="n">denominator</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
 
         <span class="c1"># Check for Arguments in the denominator</span>
         <span class="k">if</span> <span class="n">_expr_has_terminal_types</span><span class="p">(</span><span class="n">denominator</span><span class="p">,</span> <span class="n">Argument</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"Found Argument in denominator of </span><span class="si">{</span><span class="n">ufl_err_str</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="si">}</span><span class="s2">, this is an invalid expression."</span>
+                <span class="sa">f</span><span class="s2">"Found Argument in denominator of </span><span class="si">{</span><span class="n">ufl_err_str</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="si">}</span><span class="s2">, this is an invalid expression."</span>
             <span class="p">)</span>
 
         <span class="c1"># Visit numerator</span>
-        <span class="n">numerator_parts</span><span class="p">,</span> <span class="n">provides</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">numerator</span><span class="p">)</span>
+        <span class="n">numerator_parts</span><span class="p">,</span> <span class="n">provides</span> <span class="o">=</span> <span class="bp">self</span><span class="p">(</span><span class="n">numerator</span><span class="p">)</span>
 
         <span class="c1"># If numerator is zero, return zero. (No need to check whether</span>
         <span class="c1"># it provides too much, already checked by visit.)</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">numerator_parts</span><span class="p">,</span> <span class="n">Zero</span><span class="p">):</span>
-            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="nb">set</span><span class="p">())</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">o</span><span class="p">),</span> <span class="nb">frozenset</span><span class="p">())</span>
 
-        <span class="c1"># Reuse x if possible, otherwise reconstruct from (parts of)</span>
+        <span class="c1"># Reuse o if possible, otherwise reconstruct from (parts of)</span>
         <span class="c1"># numerator and denominator</span>
-        <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_possible</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">numerator_parts</span><span class="p">,</span> <span class="n">denominator</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">numerator_parts</span><span class="p">,</span> <span class="n">denominator</span><span class="p">),</span> <span class="n">provides</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">provides</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">conditional</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Conditional</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Conditional</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Extract parts from both branches of a conditional whose condition has no Arguments."""</span>
-        <span class="n">condition</span><span class="p">,</span> <span class="n">true_value</span><span class="p">,</span> <span class="n">false_value</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="n">condition</span><span class="p">,</span> <span class="n">true_value</span><span class="p">,</span> <span class="n">false_value</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
         <span class="k">if</span> <span class="n">_expr_has_terminal_types</span><span class="p">(</span><span class="n">condition</span><span class="p">,</span> <span class="n">Argument</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Condition cannot depend on form arguments."</span><span class="p">)</span>
 
-        <span class="n">true_part</span><span class="p">,</span> <span class="n">true_provides</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">true_value</span><span class="p">)</span>
-        <span class="n">false_part</span><span class="p">,</span> <span class="n">false_provides</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">false_value</span><span class="p">)</span>
+        <span class="n">true_part</span><span class="p">,</span> <span class="n">true_provides</span> <span class="o">=</span> <span class="bp">self</span><span class="p">(</span><span class="n">true_value</span><span class="p">)</span>
+        <span class="n">false_part</span><span class="p">,</span> <span class="n">false_provides</span> <span class="o">=</span> <span class="bp">self</span><span class="p">(</span><span class="n">false_value</span><span class="p">)</span>
 
         <span class="c1"># As for sums, retain the parts providing the most arguments.</span>
         <span class="k">if</span> <span class="n">true_provides</span> <span class="o">&gt;</span> <span class="n">false_provides</span><span class="p">:</span>
-            <span class="n">false_part</span> <span class="o">=</span> <span class="n">zero_expr</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+            <span class="n">false_part</span> <span class="o">=</span> <span class="n">zero_expr</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
             <span class="n">provides</span> <span class="o">=</span> <span class="n">true_provides</span>
         <span class="k">elif</span> <span class="n">false_provides</span> <span class="o">&gt;</span> <span class="n">true_provides</span><span class="p">:</span>
-            <span class="n">true_part</span> <span class="o">=</span> <span class="n">zero_expr</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+            <span class="n">true_part</span> <span class="o">=</span> <span class="n">zero_expr</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
             <span class="n">provides</span> <span class="o">=</span> <span class="n">false_provides</span>
         <span class="k">elif</span> <span class="n">true_provides</span> <span class="o">==</span> <span class="n">false_provides</span><span class="p">:</span>
             <span class="n">provides</span> <span class="o">=</span> <span class="n">true_provides</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Don't know what to do with conditionals with different Arguments."</span><span class="p">)</span>
 
-        <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_possible</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">condition</span><span class="p">,</span> <span class="n">true_part</span><span class="p">,</span> <span class="n">false_part</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">provides</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">condition</span><span class="p">,</span> <span class="n">true_part</span><span class="p">,</span> <span class="n">false_part</span><span class="p">),</span> <span class="n">provides</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">linear_operator</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">arg</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to linear_operator.</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">PositiveRestricted</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">NegativeRestricted</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">CellAvg</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">FacetAvg</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Grad</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Conj</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Real</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Imag</span><span class="p">)</span>
+    <span class="nd">@DAGTraverser</span><span class="o">.</span><span class="n">postorder</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Expr</span><span class="p">,</span> <span class="n">arg</span><span class="p">:</span> <span class="n">Part</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Extract the part of a linear operator.</span>
 
 <span class="sd">        A linear operator with a single operand accepting arity &gt; 0,</span>
 <span class="sd">        providing whatever Argument its operand does.</span>
 <span class="sd">        """</span>
-        <span class="c1"># linear_operator is a visit-children-first handler. Handled</span>
-        <span class="c1"># arguments are in arg.</span>
         <span class="n">part</span><span class="p">,</span> <span class="n">provides</span> <span class="o">=</span> <span class="n">arg</span>
 
         <span class="c1"># Discard if part is zero. (No need to check whether we</span>
         <span class="c1"># provide too much, already checked by children.)</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="n">Zero</span><span class="p">):</span>
-            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="nb">set</span><span class="p">())</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">o</span><span class="p">),</span> <span class="nb">frozenset</span><span class="p">())</span>
 
-        <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_possible</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">part</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">part</span><span class="p">),</span> <span class="n">provides</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">provides</span><span class="p">)</span>
-
-    <span class="c1"># Positive and negative restrictions behave as linear operators</span>
-    <span class="n">positive_restricted</span> <span class="o">=</span> <span class="n">linear_operator</span>
-    <span class="n">negative_restricted</span> <span class="o">=</span> <span class="n">linear_operator</span>
-
-    <span class="c1"># Cell and facet average are linear operators</span>
-    <span class="n">cell_avg</span> <span class="o">=</span> <span class="n">linear_operator</span>
-    <span class="n">facet_avg</span> <span class="o">=</span> <span class="n">linear_operator</span>
-
-    <span class="c1"># Grad is a linear operator</span>
-    <span class="n">grad</span> <span class="o">=</span> <span class="n">linear_operator</span>
-
-    <span class="c1"># Conj, Real, Imag are linear operators</span>
-    <span class="n">conj</span> <span class="o">=</span> <span class="n">linear_operator</span>
-    <span class="n">real</span> <span class="o">=</span> <span class="n">linear_operator</span>
-    <span class="n">imag</span> <span class="o">=</span> <span class="n">linear_operator</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">linear_indexed_type</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Indexed</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">IndexSum</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">ComponentTensor</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Expr</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return parts of expression belonging to this indexed expression."""</span>
-        <span class="n">expression</span><span class="p">,</span> <span class="n">index</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
-        <span class="n">part</span><span class="p">,</span> <span class="n">provides</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">expression</span><span class="p">)</span>
+        <span class="n">expression</span><span class="p">,</span> <span class="n">index</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="n">part</span><span class="p">,</span> <span class="n">provides</span> <span class="o">=</span> <span class="bp">self</span><span class="p">(</span><span class="n">expression</span><span class="p">)</span>
 
         <span class="c1"># Return zero if extracted part is zero. (The expression</span>
         <span class="c1"># should already have checked if it provides too much.)</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="n">Zero</span><span class="p">):</span>
-            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="nb">set</span><span class="p">())</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">zero_expr</span><span class="p">(</span><span class="n">o</span><span class="p">),</span> <span class="nb">frozenset</span><span class="p">())</span>
 
-        <span class="c1"># Reuse x if possible (or reconstruct by indexing part)</span>
-        <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_possible</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">part</span><span class="p">,</span> <span class="n">index</span><span class="p">)</span>
+        <span class="c1"># Reuse o if possible (or reconstruct by indexing part)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">part</span><span class="p">,</span> <span class="n">index</span><span class="p">),</span> <span class="n">provides</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">provides</span><span class="p">)</span>
-
-    <span class="c1"># All of these indexed thingies behave as a linear_indexed_type</span>
-    <span class="n">indexed</span> <span class="o">=</span> <span class="n">linear_indexed_type</span>
-    <span class="n">index_sum</span> <span class="o">=</span> <span class="n">linear_indexed_type</span>
-    <span class="n">component_tensor</span> <span class="o">=</span> <span class="n">linear_indexed_type</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">list_tensor</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="o">*</span><span class="n">ops</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to list_tensor."""</span>
-        <span class="c1"># list_tensor is a visit-children-first handler. ops contains</span>
-        <span class="c1"># the visited operands with their provides. (It follows that</span>
-        <span class="c1"># none of the visited operands provide more than wanted.)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">ListTensor</span><span class="p">)</span>
+    <span class="nd">@DAGTraverser</span><span class="o">.</span><span class="n">postorder</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">ListTensor</span><span class="p">,</span> <span class="o">*</span><span class="n">ops</span><span class="p">:</span> <span class="n">Part</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Part</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Extract the parts of the components of a list tensor."""</span>
+        <span class="c1"># ops contains the visited operands with their provides. (It</span>
+        <span class="c1"># follows that none of the visited operands provide more than</span>
+        <span class="c1"># wanted.)</span>
 
         <span class="c1"># Extract the most arguments provided by any of the components</span>
         <span class="n">most_provides</span> <span class="o">=</span> <span class="n">ops</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span>
@@ -722,9 +730,7 @@
 
         <span class="c1"># Return components</span>
         <span class="n">components</span> <span class="o">=</span> <span class="p">[</span><span class="n">op</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">op</span> <span class="ow">in</span> <span class="n">ops</span><span class="p">]</span>
-        <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_possible</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="o">*</span><span class="n">components</span><span class="p">)</span>
-
-        <span class="k">return</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">most_provides</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="o">*</span><span class="n">components</span><span class="p">),</span> <span class="n">most_provides</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">compute_form_with_arity</span><span class="p">(</span><span class="n">form</span><span class="p">,</span> <span class="n">arity</span><span class="p">,</span> <span class="n">arguments</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
@@ -752,7 +758,7 @@
     <span class="n">pe</span> <span class="o">=</span> <span class="n">PartExtracter</span><span class="p">(</span><span class="n">sub_arguments</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_transform</span><span class="p">(</span><span class="n">e</span><span class="p">):</span>
-        <span class="n">e_visited</span><span class="p">,</span> <span class="n">provides</span> <span class="o">=</span> <span class="n">pe</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+        <span class="n">e_visited</span><span class="p">,</span> <span class="n">provides</span> <span class="o">=</span> <span class="n">pe</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">provides</span> <span class="o">==</span> <span class="n">sub_arguments</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">e_visited</span>
         <span class="k">return</span> <span class="n">Zero</span><span class="p">()</span>

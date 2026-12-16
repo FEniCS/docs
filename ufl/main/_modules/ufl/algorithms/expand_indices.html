@@ -406,229 +406,218 @@
 <span class="c1">#</span>
 <span class="c1"># Modified by Anders Logg, 2009.</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algorithms.transformer</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReuseTransformer</span><span class="p">,</span> <span class="n">apply_transformer</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.classes</span><span class="w"> </span><span class="kn">import</span> <span class="n">Terminal</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.constantvalue</span><span class="w"> </span><span class="kn">import</span> <span class="n">Zero</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.core.multiindex</span><span class="w"> </span><span class="kn">import</span> <span class="n">FixedIndex</span><span class="p">,</span> <span class="n">Index</span><span class="p">,</span> <span class="n">MultiIndex</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.differentiation</span><span class="w"> </span><span class="kn">import</span> <span class="n">Grad</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.utils.stacks</span><span class="w"> </span><span class="kn">import</span> <span class="n">Stack</span><span class="p">,</span> <span class="n">StackDict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">singledispatchmethod</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algorithms.map_integrands</span><span class="w"> </span><span class="kn">import</span> <span class="n">map_integrands</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.classes</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Argument</span><span class="p">,</span>
+    <span class="n">Coefficient</span><span class="p">,</span>
+    <span class="n">ComponentTensor</span><span class="p">,</span>
+    <span class="n">Conditional</span><span class="p">,</span>
+    <span class="n">Division</span><span class="p">,</span>
+    <span class="n">Expr</span><span class="p">,</span>
+    <span class="n">Grad</span><span class="p">,</span>
+    <span class="n">Indexed</span><span class="p">,</span>
+    <span class="n">IndexSum</span><span class="p">,</span>
+    <span class="n">ListTensor</span><span class="p">,</span>
+    <span class="n">MultiIndex</span><span class="p">,</span>
+    <span class="n">ScalarValue</span><span class="p">,</span>
+    <span class="n">Terminal</span><span class="p">,</span>
+    <span class="n">Variable</span><span class="p">,</span>
+    <span class="n">Zero</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.core.multiindex</span><span class="w"> </span><span class="kn">import</span> <span class="n">FixedIndex</span><span class="p">,</span> <span class="n">Index</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.corealg.dag_traverser</span><span class="w"> </span><span class="kn">import</span> <span class="n">DAGTraverser</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.form</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseForm</span>
+
+<span class="n">Component</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+<span class="sd">"""Fixed component of the expression being expanded."""</span>
+
+<span class="n">IndexValues</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">],</span> <span class="o">...</span><span class="p">]</span>
+<span class="sd">"""Sorted pairs ``(index count, value)`` assigned to the free indices."""</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">IndexExpander</span><span class="p">(</span><span class="n">ReuseTransformer</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Index expander."""</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">IndexExpander</span><span class="p">(</span><span class="n">DAGTraverser</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Expand free indices to fixed indices.</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Initialise."""</span>
-        <span class="n">ReuseTransformer</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_components</span> <span class="o">=</span> <span class="n">Stack</span><span class="p">()</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_index2value</span> <span class="o">=</span> <span class="n">StackDict</span><span class="p">()</span>
+<span class="sd">    Every node is processed with the component it is indexed by and the values of its</span>
+<span class="sd">    free indices, which are passed as the keyword arguments ``component`` and</span>
+<span class="sd">    ``index_values``. Only the values of the free indices of a node are passed to it, so</span>
+<span class="sd">    that the results of equal subexpressions with equal index values are reused.</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">component</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Return current component tuple."""</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="p">:</span>
-            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="o">.</span><span class="n">peek</span><span class="p">()</span>
-        <span class="k">return</span> <span class="p">()</span>
+<span class="sd">    Call an instance as ``expander(e, component=(), index_values=())`` to expand an</span>
+<span class="sd">    expression ``e`` without free indices.</span>
+<span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">terminal</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to terminal."""</span>
-        <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">:</span>
-            <span class="n">c</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">component</span><span class="p">()</span>
-            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">c</span><span class="p">):</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Component size mismatch."</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">x</span><span class="p">[</span><span class="n">c</span><span class="p">]</span>
-        <span class="k">return</span> <span class="n">x</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_expand</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Expr</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Expand ``o`` with the values of its own free indices, in canonical order."""</span>
+        <span class="n">free_indices</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_free_indices</span>
+        <span class="n">index_values</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">((</span><span class="n">i</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">index_values</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">free_indices</span><span class="p">))</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">component</span><span class="o">=</span><span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="o">=</span><span class="n">index_values</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">form_argument</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to form_argument."""</span>
-        <span class="n">sh</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_shape</span>
-        <span class="k">if</span> <span class="n">sh</span> <span class="o">==</span> <span class="p">():</span>
-            <span class="k">return</span> <span class="n">x</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">space</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_function_space</span><span class="p">()</span>
-            <span class="n">r</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">sh</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_expand_operands</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Expr</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Expand the operands of ``o`` with the same component."""</span>
+        <span class="n">ops</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_expand</span><span class="p">(</span><span class="n">op</span><span class="p">,</span> <span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">)</span> <span class="k">for</span> <span class="n">op</span> <span class="ow">in</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span><span class="p">]</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="o">*</span><span class="n">ops</span><span class="p">)</span>
 
-            <span class="c1"># Get component</span>
-            <span class="n">c</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">component</span><span class="p">()</span>
-            <span class="k">if</span> <span class="n">r</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">c</span><span class="p">):</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Component size mismatch."</span><span class="p">)</span>
-
-            <span class="c1"># Map it through an eventual symmetry mapping</span>
-            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">space</span><span class="o">.</span><span class="n">components</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
-                <span class="n">c</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">space</span><span class="o">.</span><span class="n">components</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">j</span> <span class="o">==</span> <span class="n">space</span><span class="o">.</span><span class="n">components</span><span class="p">[</span><span class="n">c</span><span class="p">])</span>
-                <span class="k">if</span> <span class="n">r</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">c</span><span class="p">):</span>
-                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Component size mismatch after symmetry mapping."</span><span class="p">)</span>
-
-            <span class="k">return</span> <span class="n">x</span><span class="p">[</span><span class="n">c</span><span class="p">]</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">zero</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to zero."""</span>
-        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">component</span><span class="p">()):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Component size mismatch."</span><span class="p">)</span>
-
-        <span class="n">s</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ufl_free_indices</span><span class="p">)</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">i</span><span class="o">.</span><span class="n">count</span><span class="p">()</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_index2value</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
-        <span class="k">if</span> <span class="n">s</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Free index set mismatch, these indices have no value assigned: </span><span class="si">{</span><span class="n">s</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-
-        <span class="c1"># There is no index/shape info in this zero because that is asserted above</span>
-        <span class="k">return</span> <span class="n">Zero</span><span class="p">()</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">scalar_value</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to scalar_value."""</span>
-        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">component</span><span class="p">()):</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">print_visit_stack</span><span class="p">()</span>
-        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">component</span><span class="p">()):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Component size mismatch."</span><span class="p">)</span>
-
-        <span class="n">s</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ufl_free_indices</span><span class="p">)</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">i</span><span class="o">.</span><span class="n">count</span><span class="p">()</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_index2value</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
-        <span class="k">if</span> <span class="n">s</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Free index set mismatch, these indices have no value assigned: </span><span class="si">{</span><span class="n">s</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-
-        <span class="k">return</span> <span class="n">x</span><span class="o">.</span><span class="n">_ufl_class_</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">value</span><span class="p">())</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">conditional</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to conditional."""</span>
-        <span class="n">c</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">f</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
-
-        <span class="c1"># Not accepting nonscalars in condition</span>
-        <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">ufl_shape</span> <span class="o">!=</span> <span class="p">():</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Not expecting tensor in condition."</span><span class="p">)</span>
-
-        <span class="c1"># Conditional may be indexed, push empty component</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="o">.</span><span class="n">push</span><span class="p">(())</span>
-        <span class="n">c</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
-
-        <span class="c1"># Keep possibly non-scalar components for values</span>
-        <span class="n">t</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">t</span><span class="p">)</span>
-        <span class="n">f</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
-
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_possible</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">division</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to division."""</span>
-        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
-
-        <span class="c1"># Not accepting nonscalars in division anymore</span>
-        <span class="k">if</span> <span class="n">a</span><span class="o">.</span><span class="n">ufl_shape</span> <span class="o">!=</span> <span class="p">():</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Not expecting tensor in division."</span><span class="p">)</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">component</span><span class="p">()</span> <span class="o">!=</span> <span class="p">():</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Not expecting component in division."</span><span class="p">)</span>
-
-        <span class="k">if</span> <span class="n">b</span><span class="o">.</span><span class="n">ufl_shape</span> <span class="o">!=</span> <span class="p">():</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Not expecting division by tensor."</span><span class="p">)</span>
-        <span class="n">a</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
-
-        <span class="c1"># self._components.push(())</span>
-        <span class="n">b</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
-        <span class="c1"># self._components.pop()</span>
-
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_possible</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">index_sum</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to index_sum."""</span>
-        <span class="n">ops</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="n">summand</span><span class="p">,</span> <span class="n">multiindex</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
-        <span class="p">(</span><span class="n">index</span><span class="p">,)</span> <span class="o">=</span> <span class="n">multiindex</span>
-
-        <span class="c1"># TODO: For the list tensor purging algorithm, do something like:</span>
-        <span class="c1"># if index not in self._to_expand:</span>
-        <span class="c1">#     return self.expr(x, *map(self.visit, x.ufl_operands))</span>
-
-        <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">dimension</span><span class="p">()):</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_index2value</span><span class="o">.</span><span class="n">push</span><span class="p">(</span><span class="n">index</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
-            <span class="n">ops</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">summand</span><span class="p">))</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_index2value</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
-        <span class="k">return</span> <span class="nb">sum</span><span class="p">(</span><span class="n">ops</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">_multi_index_values</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to _multi_index_values."""</span>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_multi_index_values</span><span class="p">(</span><span class="n">ii</span><span class="p">:</span> <span class="n">MultiIndex</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Component</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the values of a multi-index."""</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">index_values</span><span class="p">)</span>
         <span class="n">comp</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">x</span><span class="o">.</span><span class="n">_indices</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ii</span><span class="p">:</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">FixedIndex</span><span class="p">):</span>
-                <span class="n">comp</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">i</span><span class="o">.</span><span class="n">_value</span><span class="p">)</span>
+                <span class="n">comp</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">i</span><span class="p">))</span>
             <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">Index</span><span class="p">):</span>
-                <span class="n">comp</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_index2value</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+                <span class="k">if</span> <span class="n">i</span><span class="o">.</span><span class="n">count</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">values</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Free index </span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2"> has no value assigned."</span><span class="p">)</span>
+                <span class="n">comp</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">values</span><span class="p">[</span><span class="n">i</span><span class="o">.</span><span class="n">count</span><span class="p">()])</span>
         <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">comp</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">multi_index</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to multi_index."""</span>
-        <span class="n">comp</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_multi_index_values</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">MultiIndex</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">FixedIndex</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">comp</span><span class="p">))</span>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_fully_indexed</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="n">Expr</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Check that the component has the rank of ``x`` and every free index has a value."""</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">component</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Component size mismatch."</span><span class="p">)</span>
+        <span class="n">s</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ufl_free_indices</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">index_values</span><span class="p">}</span>
+        <span class="k">if</span> <span class="n">s</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Free index set mismatch, these indices have no value assigned: </span><span class="si">{</span><span class="n">s</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">indexed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to indexed."""</span>
-        <span class="n">A</span><span class="p">,</span> <span class="n">ii</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
+    <span class="nd">@singledispatchmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Expr</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Expand the indices of ``o``."""</span>
+        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">component</span><span class="o">=</span><span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="o">=</span><span class="n">index_values</span><span class="p">)</span>
 
-        <span class="c1"># Push new component built from index value map</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="o">.</span><span class="n">push</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_multi_index_values</span><span class="p">(</span><span class="n">ii</span><span class="p">))</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Expr</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Expr</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Expand the operands of an operator with the same component."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expand_operands</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">)</span>
 
-        <span class="c1"># Hide index values (doing this is not correct behaviour)</span>
-        <span class="c1"># for i in ii:</span>
-        <span class="c1">#     if isinstance(i, Index):</span>
-        <span class="c1">#         self._index2value.push(i, None)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Terminal</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Terminal</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Index a terminal by the component."""</span>
+        <span class="k">if</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">o</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">component</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Component size mismatch."</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">o</span><span class="p">[</span><span class="n">component</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">o</span>
 
-        <span class="n">result</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">A</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Argument</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Coefficient</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Argument</span> <span class="o">|</span> <span class="n">Coefficient</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Index a form argument by the component, mapped through the symmetry."""</span>
+        <span class="n">rank</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">o</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">rank</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">o</span>
+        <span class="k">if</span> <span class="n">rank</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">component</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Component size mismatch."</span><span class="p">)</span>
 
-        <span class="c1"># Un-hide index values</span>
-        <span class="c1"># for i in ii:</span>
-        <span class="c1">#     if isinstance(i, Index):</span>
-        <span class="c1">#         self._index2value.pop()</span>
+        <span class="c1"># Map it through an eventual symmetry mapping</span>
+        <span class="n">components</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_function_space</span><span class="p">()</span><span class="o">.</span><span class="n">components</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">components</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">component</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">components</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">j</span> <span class="o">==</span> <span class="n">components</span><span class="p">[</span><span class="n">component</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">rank</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">component</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Component size mismatch after symmetry mapping."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">o</span><span class="p">[</span><span class="n">component</span><span class="p">]</span>
 
-        <span class="c1"># Reset component</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">result</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Zero</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Zero</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return a scalar zero."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_fully_indexed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Zero</span><span class="p">()</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">component_tensor</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to component_tensor."""</span>
-        <span class="c1"># This function evaluates the tensor expression</span>
-        <span class="c1"># with indices equal to the current component tuple</span>
-        <span class="n">expression</span><span class="p">,</span> <span class="n">indices</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">ScalarValue</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">ScalarValue</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the scalar value without free indices."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_fully_indexed</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">o</span><span class="o">.</span><span class="n">_ufl_class_</span><span class="p">(</span><span class="n">o</span><span class="o">.</span><span class="n">value</span><span class="p">())</span>
+
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Conditional</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Conditional</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Expand a conditional, whose condition is scalar."""</span>
+        <span class="n">c</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">f</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">ufl_shape</span> <span class="o">!=</span> <span class="p">():</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Not expecting tensor in condition."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span>
+            <span class="n">o</span><span class="p">,</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_expand</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="p">(),</span> <span class="n">index_values</span><span class="p">),</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_expand</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">),</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_expand</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">),</span>
+        <span class="p">)</span>
+
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Division</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Division</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Expand a scalar division."""</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="k">if</span> <span class="n">a</span><span class="o">.</span><span class="n">ufl_shape</span> <span class="o">!=</span> <span class="p">():</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Not expecting tensor in division."</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">component</span> <span class="o">!=</span> <span class="p">():</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Not expecting component in division."</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">b</span><span class="o">.</span><span class="n">ufl_shape</span> <span class="o">!=</span> <span class="p">():</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Not expecting division by tensor."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expand_operands</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">)</span>
+
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">IndexSum</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">IndexSum</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Sum the summand over the values of the summation index."""</span>
+        <span class="n">summand</span><span class="p">,</span> <span class="p">(</span><span class="n">index</span><span class="p">,)</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="n">terms</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_expand</span><span class="p">(</span><span class="n">summand</span><span class="p">,</span> <span class="n">component</span><span class="p">,</span> <span class="p">(</span><span class="o">*</span><span class="n">index_values</span><span class="p">,</span> <span class="p">(</span><span class="n">index</span><span class="o">.</span><span class="n">count</span><span class="p">(),</span> <span class="n">v</span><span class="p">)))</span>
+            <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">o</span><span class="o">.</span><span class="n">dimension</span><span class="p">())</span>
+        <span class="p">]</span>
+        <span class="k">return</span> <span class="nb">sum</span><span class="p">(</span><span class="n">terms</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">terms</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Indexed</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Indexed</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Expand the indexed expression with the component of the multi-index."""</span>
+        <span class="n">A</span><span class="p">,</span> <span class="n">ii</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ii</span><span class="p">,</span> <span class="n">MultiIndex</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expand</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_multi_index_values</span><span class="p">(</span><span class="n">ii</span><span class="p">,</span> <span class="n">index_values</span><span class="p">),</span> <span class="n">index_values</span><span class="p">)</span>
+
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">ComponentTensor</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">ComponentTensor</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Expand the scalar expression with indices equal to the component."""</span>
+        <span class="n">expression</span><span class="p">,</span> <span class="n">indices</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
         <span class="k">if</span> <span class="n">expression</span><span class="o">.</span><span class="n">ufl_shape</span> <span class="o">!=</span> <span class="p">():</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Expecting scalar base expression."</span><span class="p">)</span>
-
-        <span class="c1"># Update index map with component tuple values</span>
-        <span class="n">comp</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">component</span><span class="p">()</span>
-        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">comp</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">component</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Index/component mismatch."</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">indices</span><span class="o">.</span><span class="n">indices</span><span class="p">(),</span> <span class="n">comp</span><span class="p">):</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_index2value</span><span class="o">.</span><span class="n">push</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="o">.</span><span class="n">push</span><span class="p">(())</span>
+        <span class="n">assigned</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">((</span><span class="n">i</span><span class="o">.</span><span class="n">count</span><span class="p">(),</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">indices</span><span class="p">,</span> <span class="n">component</span><span class="p">))</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expand</span><span class="p">(</span><span class="n">expression</span><span class="p">,</span> <span class="p">(),</span> <span class="p">(</span><span class="o">*</span><span class="n">index_values</span><span class="p">,</span> <span class="o">*</span><span class="n">assigned</span><span class="p">))</span>
 
-        <span class="c1"># Evaluate with these indices</span>
-        <span class="n">result</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">expression</span><span class="p">)</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">ListTensor</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">ListTensor</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Expand the subtensor picked by the first component."""</span>
+        <span class="n">c0</span><span class="p">,</span> <span class="o">*</span><span class="n">c1</span> <span class="o">=</span> <span class="n">component</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expand</span><span class="p">(</span><span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span><span class="p">[</span><span class="n">c0</span><span class="p">],</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">c1</span><span class="p">),</span> <span class="n">index_values</span><span class="p">)</span>
 
-        <span class="c1"># Revert index map</span>
-        <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">comp</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_index2value</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">result</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">list_tensor</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to list_tensor."""</span>
-        <span class="c1"># Pick the right subtensor and subcomponent</span>
-        <span class="n">c</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">component</span><span class="p">()</span>
-        <span class="n">c0</span><span class="p">,</span> <span class="n">c1</span> <span class="o">=</span> <span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
-        <span class="n">op</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span><span class="p">[</span><span class="n">c0</span><span class="p">]</span>
-        <span class="c1"># Evaluate subtensor with this subcomponent</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="o">.</span><span class="n">push</span><span class="p">(</span><span class="n">c1</span><span class="p">)</span>
-        <span class="n">r</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">visit</span><span class="p">(</span><span class="n">op</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">r</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">grad</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Apply to grad."""</span>
-        <span class="p">(</span><span class="n">f</span><span class="p">,)</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">ufl_operands</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Grad</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Grad</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Index a derivative of a terminal by the component."""</span>
+        <span class="p">(</span><span class="n">f</span><span class="p">,)</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">Terminal</span> <span class="o">|</span> <span class="n">Grad</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Expecting expand_derivatives to have been applied."</span><span class="p">)</span>
         <span class="c1"># No need to visit child as long as it is on the form [Grad]([Grad](terminal))</span>
-        <span class="k">return</span> <span class="n">x</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">component</span><span class="p">()]</span>
+        <span class="k">return</span> <span class="n">o</span><span class="p">[</span><span class="n">component</span><span class="p">]</span>
+
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Variable</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Variable</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">component</span><span class="p">:</span> <span class="n">Component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">:</span> <span class="n">IndexValues</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Expand the expression of a variable.</span>
+
+<span class="sd">        A component of a variable is not the variable, so the variable is stripped.</span>
+<span class="sd">        """</span>
+        <span class="n">expression</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">o</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_expand</span><span class="p">(</span><span class="n">expression</span><span class="p">,</span> <span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="expand_indices">
 <a class="viewcode-back" href="../../../api/api-algorithms.html#ufl.algorithms.expand_indices">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">expand_indices</span><span class="p">(</span><span class="n">e</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Expand indices."""</span>
-    <span class="k">return</span> <span class="n">apply_transformer</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">IndexExpander</span><span class="p">())</span></div>
+<span class="k">def</span><span class="w"> </span><span class="nf">expand_indices</span><span class="p">(</span><span class="n">e</span><span class="p">:</span> <span class="n">Expr</span> <span class="o">|</span> <span class="n">BaseForm</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span> <span class="o">|</span> <span class="n">BaseForm</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Expand free indices to fixed indices in an expression or in the integrands of a form."""</span>
+    <span class="n">expander</span> <span class="o">=</span> <span class="n">IndexExpander</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">map_integrands</span><span class="p">(</span><span class="k">lambda</span> <span class="n">expr</span><span class="p">:</span> <span class="n">expander</span><span class="p">(</span><span class="n">expr</span><span class="p">,</span> <span class="n">component</span><span class="o">=</span><span class="p">(),</span> <span class="n">index_values</span><span class="o">=</span><span class="p">()),</span> <span class="n">e</span><span class="p">)</span></div>
 
 </pre></div>
 
