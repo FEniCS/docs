@@ -433,10 +433,10 @@ of <code class="docutils literal notranslate"><span class="pre">Expr</span></cod
 </div>
 <section id="structure-of-a-form">
 <h2>Structure of a form<a class="headerlink" href="#structure-of-a-form" title="Link to this heading">#</a></h2>
-<p>Each <code class="docutils literal notranslate"><span class="pre">Form</span></code> owns multiple <code class="docutils literal notranslate"><span class="pre">Integral</span></code> instances, each associated
-with a different <code class="docutils literal notranslate"><span class="pre">Measure</span></code>.  An <code class="docutils literal notranslate"><span class="pre">Integral</span></code> owns a <code class="docutils literal notranslate"><span class="pre">Measure</span></code>
-and an <code class="docutils literal notranslate"><span class="pre">Expr</span></code>, which represents the integrand expression. The
-<code class="docutils literal notranslate"><span class="pre">Expr</span></code> is the base class of all expressions.  It has two direct
+<p>A <code class="docutils literal notranslate"><span class="pre">Form</span></code> contains a sequence of <code class="docutils literal notranslate"><span class="pre">Integral</span></code> objects. Each <code class="docutils literal notranslate"><span class="pre">Integral</span></code>
+stores an integrand and the integration properties specified by the
+<code class="docutils literal notranslate"><span class="pre">Measure</span></code>, such as the integral type, domain and subdomain identifier.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Expr</span></code> is the base class of all expressions. It has two direct
 subclasses <code class="docutils literal notranslate"><span class="pre">Terminal</span></code> and <code class="docutils literal notranslate"><span class="pre">Operator</span></code>.</p>
 <p>Subclasses of <code class="docutils literal notranslate"><span class="pre">Terminal</span></code> represent atomic quantities which
 terminate the expression tree, e.g. they have no subexpressions.
@@ -452,46 +452,53 @@ shared data is also immutable, sharing can cause no problems.</p>
 </section>
 <section id="general-properties-of-expressions">
 <h2>General properties of expressions<a class="headerlink" href="#general-properties-of-expressions" title="Link to this heading">#</a></h2>
-<p>Any UFL expression has certain properties, defined by functions that
-every <code class="docutils literal notranslate"><span class="pre">Expr</span></code> subclass must implement. In the following, <code class="docutils literal notranslate"><span class="pre">u</span></code>
+<p>Any UFL expression has certain properties, which every <code class="docutils literal notranslate"><span class="pre">Expr</span></code>
+subclass must provide. In the following, <code class="docutils literal notranslate"><span class="pre">u</span></code>
 represents an arbitrary UFL expression, i.e. an instance of an
 arbitrary <code class="docutils literal notranslate"><span class="pre">Expr</span></code> subclass.</p>
-<section id="operands">
-<h3><code class="docutils literal notranslate"><span class="pre">operands</span></code><a class="headerlink" href="#operands" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">u.operands()</span></code> returns a tuple with all the operands of u, which should
-all be <code class="docutils literal notranslate"><span class="pre">Expr</span></code> instances.</p>
+<section id="ufl-operands">
+<h3><code class="docutils literal notranslate"><span class="pre">ufl_operands</span></code><a class="headerlink" href="#ufl-operands" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">u.ufl_operands</span></code> is a tuple with all the operands of <code class="docutils literal notranslate"><span class="pre">u</span></code>, which
+are all <code class="docutils literal notranslate"><span class="pre">Expr</span></code> instances. It is empty if <code class="docutils literal notranslate"><span class="pre">u</span></code> is a terminal.</p>
 </section>
-<section id="reconstruct">
-<h3><code class="docutils literal notranslate"><span class="pre">reconstruct</span></code><a class="headerlink" href="#reconstruct" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">u.reconstruct(operands)</span></code> returns a new <code class="docutils literal notranslate"><span class="pre">Expr</span></code> instance
-representing the same operation as <code class="docutils literal notranslate"><span class="pre">u</span></code> but with other
-operands. Terminal objects may simply return <code class="docutils literal notranslate"><span class="pre">self</span></code> since all
-<code class="docutils literal notranslate"><span class="pre">Expr</span></code> instance are immutable.  An important invariant is that
-<code class="docutils literal notranslate"><span class="pre">u.reconstruct(u.operands())</span> <span class="pre">==</span> <span class="pre">u</span></code>.</p>
+<section id="ufl-expr-reconstruct">
+<h3><code class="docutils literal notranslate"><span class="pre">_ufl_expr_reconstruct_</span></code><a class="headerlink" href="#ufl-expr-reconstruct" title="Link to this heading">#</a></h3>
+<p>For an operator <code class="docutils literal notranslate"><span class="pre">u</span></code>, <code class="docutils literal notranslate"><span class="pre">u._ufl_expr_reconstruct_(*operands)</span></code> returns
+a new <code class="docutils literal notranslate"><span class="pre">Expr</span></code> instance representing the same operation as <code class="docutils literal notranslate"><span class="pre">u</span></code> but
+with other operands. An important invariant is that
+<code class="docutils literal notranslate"><span class="pre">u._ufl_expr_reconstruct_(*u.ufl_operands)</span> <span class="pre">==</span> <span class="pre">u</span></code>. Terminals do not
+implement it, see <a class="reference internal" href="#terminals">Terminals</a>.
+Some types simplify while reconstructing, e.g. the gradient of an
+expression that is constant on each cell is reconstructed as <code class="docutils literal notranslate"><span class="pre">Zero</span></code>,
+so the result is not always of the same type as <code class="docutils literal notranslate"><span class="pre">u</span></code>.</p>
 </section>
-<section id="cell">
-<h3><code class="docutils literal notranslate"><span class="pre">cell</span></code><a class="headerlink" href="#cell" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">u.cell()</span></code> returns the first <code class="docutils literal notranslate"><span class="pre">Cell</span></code> instance found in <code class="docutils literal notranslate"><span class="pre">u</span></code>. It
-is currently assumed in UFL that no two different cells are used in
-a single form. Not all expression define a cell, in which case this
-returns <code class="docutils literal notranslate"><span class="pre">None</span></code> and <code class="docutils literal notranslate"><span class="pre">u</span></code> is spatially constant.  Note that this
-property is used in some algorithms.</p>
-</section>
-<section id="shape">
-<h3><code class="docutils literal notranslate"><span class="pre">shape</span></code><a class="headerlink" href="#shape" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">u.shape()</span></code> returns a tuple of integers, which is the tensor shape
+<section id="ufl-shape">
+<h3><code class="docutils literal notranslate"><span class="pre">ufl_shape</span></code><a class="headerlink" href="#ufl-shape" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">u.ufl_shape</span></code> is a tuple of integers, which is the tensor shape
 of <code class="docutils literal notranslate"><span class="pre">u</span></code>.</p>
 </section>
-<section id="free-indices">
-<h3><code class="docutils literal notranslate"><span class="pre">free_indices</span></code><a class="headerlink" href="#free-indices" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">u.free_indices()</span></code> returns a tuple of <code class="docutils literal notranslate"><span class="pre">Index</span></code> objects, which
-are the unassigned, free indices of <code class="docutils literal notranslate"><span class="pre">u</span></code>.</p>
+<section id="ufl-free-indices">
+<h3><code class="docutils literal notranslate"><span class="pre">ufl_free_indices</span></code><a class="headerlink" href="#ufl-free-indices" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">u.ufl_free_indices</span></code> is a sorted tuple of integers, which
+identify the unassigned, free indices of <code class="docutils literal notranslate"><span class="pre">u</span></code>. Each integer is the
+<code class="docutils literal notranslate"><span class="pre">count()</span></code> of the corresponding <code class="docutils literal notranslate"><span class="pre">Index</span></code> object.</p>
 </section>
-<section id="index-dimensions">
-<h3><code class="docutils literal notranslate"><span class="pre">index_dimensions</span></code><a class="headerlink" href="#index-dimensions" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">u.index_dimensions()</span></code> returns a <code class="docutils literal notranslate"><span class="pre">dict</span></code> mapping from each
-<code class="docutils literal notranslate"><span class="pre">Index</span></code> instance in <code class="docutils literal notranslate"><span class="pre">u.free_indices()</span></code> to the integer dimension
-of the value space each index can range over.</p>
+<section id="ufl-index-dimensions">
+<h3><code class="docutils literal notranslate"><span class="pre">ufl_index_dimensions</span></code><a class="headerlink" href="#ufl-index-dimensions" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">u.ufl_index_dimensions</span></code> is a tuple of integers of the same length
+as <code class="docutils literal notranslate"><span class="pre">u.ufl_free_indices</span></code>, giving the dimension of the value space
+that each free index can range over.</p>
+</section>
+<section id="domains">
+<h3>Domains<a class="headerlink" href="#domains" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">extract_domains(u)</span></code> from <code class="docutils literal notranslate"><span class="pre">ufl.domain</span></code> returns a tuple with all the
+domains that the terminals of <code class="docutils literal notranslate"><span class="pre">u</span></code> are defined on, and
+<code class="docutils literal notranslate"><span class="pre">extract_unique_domain(u)</span></code> returns the single domain of <code class="docutils literal notranslate"><span class="pre">u</span></code>. The
+latter returns <code class="docutils literal notranslate"><span class="pre">None</span></code> if <code class="docutils literal notranslate"><span class="pre">u</span></code> has no domain, as for a literal
+constant, and raises an error if <code class="docutils literal notranslate"><span class="pre">u</span></code> is defined on several domains.
+A form may contain integrals over several domains, e.g. a mesh and a
+submesh of it, so algorithms should not assume a single domain unless
+they have checked for one.</p>
 </section>
 <section id="str-u">
 <h3><code class="docutils literal notranslate"><span class="pre">str(u)</span></code><a class="headerlink" href="#str-u" title="Link to this heading">#</a></h3>
@@ -499,8 +506,10 @@ of the value space each index can range over.</p>
 </section>
 <section id="repr-u">
 <h3><code class="docutils literal notranslate"><span class="pre">repr(u)</span></code><a class="headerlink" href="#repr-u" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">repr(u)</span></code> returns a Python string representation of <code class="docutils literal notranslate"><span class="pre">u</span></code>, such
-that <code class="docutils literal notranslate"><span class="pre">eval(repr(u))</span> <span class="pre">==</span> <span class="pre">u</span></code> holds in Python.</p>
+<p><code class="docutils literal notranslate"><span class="pre">repr(u)</span></code> returns a Python string representation of <code class="docutils literal notranslate"><span class="pre">u</span></code> that
+shows its type and the data that define it. Whether it can be
+evaluated back to <code class="docutils literal notranslate"><span class="pre">u</span></code> depends on the <code class="docutils literal notranslate"><span class="pre">repr</span></code> of the elements, which
+the element library provides.</p>
 </section>
 <section id="hash-u">
 <h3><code class="docutils literal notranslate"><span class="pre">hash(u)</span></code><a class="headerlink" href="#hash-u" title="Link to this heading">#</a></h3>
@@ -517,39 +526,41 @@ the same expression in the exact same way.  This is used extensively
 </section>
 <section id="about-other-relational-operators">
 <h3>About other relational operators<a class="headerlink" href="#about-other-relational-operators" title="Link to this heading">#</a></h3>
-<p>In general, UFL expressions are not possible to fully evaluate since the
-cell and the values of form arguments are not available. Implementing
-relational operators for immediate evaluation is therefore impossible.</p>
-<p>Overloading relational operators as a part of the form language is not
-possible either, since it interferes with the correct use of container
-types in Python like <code class="docutils literal notranslate"><span class="pre">dict</span></code> or <code class="docutils literal notranslate"><span class="pre">set</span></code>.</p>
+<p>For UFL expressions, <code class="docutils literal notranslate"><span class="pre">&lt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;=</span></code>, <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">&gt;=</span></code> construct symbolic
+conditions that can be used with <code class="docutils literal notranslate"><span class="pre">conditional</span></code>. Python’s <code class="docutils literal notranslate"><span class="pre">==</span></code> and
+<code class="docutils literal notranslate"><span class="pre">!=</span></code> test structural equality and inequality, allowing expressions
+to serve as dictionary keys and set members. Use <code class="docutils literal notranslate"><span class="pre">eq(u,</span> <span class="pre">v)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ne(u,</span> <span class="pre">v)</span></code> for symbolic equality and inequality conditions.</p>
 </section>
 </section>
 <section id="elements">
 <h2>Elements<a class="headerlink" href="#elements" title="Link to this heading">#</a></h2>
-<p>All finite element classes have a common base class
-<code class="docutils literal notranslate"><span class="pre">FiniteElementBase</span></code>. The class hierarchy looks like this:</p>
-<p>TODO: Class figure.
-TODO: Describe all FiniteElementBase subclasses here.</p>
+<p>UFL does not implement any finite elements. Elements are provided
+by other libraries as subclasses of
+<a class="reference internal" href="../api/api-ufl.html#ufl.AbstractFiniteElement" title="ufl.AbstractFiniteElement"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbstractFiniteElement</span></code></a>, which
+describes the properties of an element that UFL needs, such as its
+cell, value shape, polynomial degree, pullback, Sobolev space and
+sub-elements. See <a class="reference internal" href="form_language.html"><span class="doc">Form language</span></a> for an overview.</p>
 </section>
 <section id="terminals">
 <h2>Terminals<a class="headerlink" href="#terminals" title="Link to this heading">#</a></h2>
 <p>All <code class="docutils literal notranslate"><span class="pre">Terminal</span></code> subclasses have some non-<code class="docutils literal notranslate"><span class="pre">Expr</span></code> data attached
 to them. <code class="docutils literal notranslate"><span class="pre">ScalarValue</span></code> has a Python scalar, <code class="docutils literal notranslate"><span class="pre">Coefficient</span></code>
-has a <code class="docutils literal notranslate"><span class="pre">FiniteElement</span></code>, etc.</p>
-<p>Therefore, a unified implementation of <code class="docutils literal notranslate"><span class="pre">reconstruct</span></code> is
-not possible, but since all <code class="docutils literal notranslate"><span class="pre">Expr</span></code> instances are immutable,
-<code class="docutils literal notranslate"><span class="pre">reconstruct</span></code> for terminals can simply return self. This feature
-and the immutability property is used extensively in algorithms.</p>
+has a <code class="docutils literal notranslate"><span class="pre">FunctionSpace</span></code> and a count, etc. Terminals have no operands,
+so there is nothing to reconstruct, and since all <code class="docutils literal notranslate"><span class="pre">Expr</span></code> instances
+are immutable, algorithms simply reuse terminals that they do not
+replace. This feature and the immutability property are used
+extensively in algorithms.</p>
 </section>
 <section id="operators">
 <h2>Operators<a class="headerlink" href="#operators" title="Link to this heading">#</a></h2>
-<p>All instances of <code class="docutils literal notranslate"><span class="pre">Operator</span></code> subclasses are fully specified
-by their type plus the tuple of <code class="docutils literal notranslate"><span class="pre">Expr</span></code> instances that are
-the operands. Their constructors should take these operands as the
-positional arguments, and only that. This way, a unified implementation
-of <code class="docutils literal notranslate"><span class="pre">reconstruct</span></code> is possible, by simply calling the constructor
-with new operands. This feature is used extensively in algorithms.</p>
+<p>Most <code class="docutils literal notranslate"><span class="pre">Operator</span></code> subclasses are fully specified
+by their type plus the tuple of operands. Their constructors take
+these operands as the positional arguments, and only that. This way,
+the default <code class="docutils literal notranslate"><span class="pre">_ufl_expr_reconstruct_</span></code> of <code class="docutils literal notranslate"><span class="pre">Operator</span></code> simply calls
+the constructor with new operands. Operators that carry additional
+data override <code class="docutils literal notranslate"><span class="pre">_ufl_expr_reconstruct_</span></code>. This feature is used
+extensively in algorithms.</p>
 </section>
 <section id="extending-ufl">
 <h2>Extending UFL<a class="headerlink" href="#extending-ufl" title="Link to this heading">#</a></h2>
@@ -559,11 +570,10 @@ existing ones, that is the easiest route. The reason is that only some
 of the properties of an operator is represented by the <code class="docutils literal notranslate"><span class="pre">Expr</span></code>
 subclass. Other properties are part of the various algorithms in UFL.
 One example is derivatives, which are defined in the differentiation
-algorithm, and how to render a type to the dot formats. These properties
-could be merged into the class hierarchy, but other properties like how
-to map a UFL type to some <code class="docutils literal notranslate"><span class="pre">ffc</span></code> or <code class="docutils literal notranslate"><span class="pre">dolfin</span></code> type cannot be part of
-UFL. So before adding a new class, consider that doing so may require
-changes in multiple algorithms and even other projects.</p>
+algorithm. Other properties, like how to generate code for a UFL type,
+belong to form compilers and cannot be part of UFL. So before adding a
+new class, consider that doing so may require changes in multiple
+algorithms and even other projects.</p>
 </section>
 </section>
 
@@ -616,12 +626,12 @@ changes in multiple algorithms and even other projects.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#structure-of-a-form">Structure of a form</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#general-properties-of-expressions">General properties of expressions</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#operands"><code class="docutils literal notranslate"><span class="pre">operands</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#reconstruct"><code class="docutils literal notranslate"><span class="pre">reconstruct</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#cell"><code class="docutils literal notranslate"><span class="pre">cell</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#shape"><code class="docutils literal notranslate"><span class="pre">shape</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#free-indices"><code class="docutils literal notranslate"><span class="pre">free_indices</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#index-dimensions"><code class="docutils literal notranslate"><span class="pre">index_dimensions</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ufl-operands"><code class="docutils literal notranslate"><span class="pre">ufl_operands</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ufl-expr-reconstruct"><code class="docutils literal notranslate"><span class="pre">_ufl_expr_reconstruct_</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ufl-shape"><code class="docutils literal notranslate"><span class="pre">ufl_shape</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ufl-free-indices"><code class="docutils literal notranslate"><span class="pre">ufl_free_indices</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ufl-index-dimensions"><code class="docutils literal notranslate"><span class="pre">ufl_index_dimensions</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#domains">Domains</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#str-u"><code class="docutils literal notranslate"><span class="pre">str(u)</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#repr-u"><code class="docutils literal notranslate"><span class="pre">repr(u)</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hash-u"><code class="docutils literal notranslate"><span class="pre">hash(u)</span></code></a></li>
