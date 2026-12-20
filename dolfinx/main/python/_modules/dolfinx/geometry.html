@@ -702,6 +702,11 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AdjacencyList</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;From a mesh, find which cells collide with a set of points.</span>
 
+<span class="sd">    A candidate cell collides with a point if their GJK distance is</span>
+<span class="sd">    less than ``100 * eps`` times the largest absolute coordinate of</span>
+<span class="sd">    the point and the cell nodes. Here ``eps`` is the machine epsilon</span>
+<span class="sd">    of the mesh coordinate type.</span>
+
 <span class="sd">    Args:</span>
 <span class="sd">        msh: The mesh.</span>
 <span class="sd">        candidates: Adjacency list of candidate colliding cells for</span>
@@ -746,58 +751,86 @@
 
 <div class="viewcode-block" id="compute_distance_gjk">
 <a class="viewcode-back" href="../../generated/dolfinx.geometry.html#dolfinx.geometry.compute_distance_gjk">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">compute_distance_gjk</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">],</span> <span class="n">q</span><span class="p">:</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">compute_distance_gjk</span><span class="p">(</span>
+    <span class="n">p</span><span class="p">:</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">],</span>
+    <span class="n">q</span><span class="p">:</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">],</span>
+    <span class="n">max_iterations</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">15</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Compute the distance between two convex bodies.</span>
 
-<span class="sd">    Each body is defined by a set of points. Uses the</span>
-<span class="sd">    Gilbert-Johnson-Keerthi (GJK) distance algorithm.</span>
+<span class="sd">    Uses the Gilbert-Johnson-Keerthi (GJK) distance algorithm. Input</span>
+<span class="sd">    arrays must have the same dtype, either ``float32`` or ``float64``.</span>
+<span class="sd">    GJK uses the input dtype throughout. With very small or large</span>
+<span class="sd">    coordinates, intermediate products can underflow or overflow in</span>
+<span class="sd">    ``float32`` even when the distance itself is representable. Cast</span>
+<span class="sd">    both arrays to ``float64`` before calling in those cases.</span>
 
 <span class="sd">    Args:</span>
-<span class="sd">        p: Body 1 list of points (``shape=(num_points, gdim)``).</span>
-<span class="sd">        q: Body 2 list of points (``shape=(num_points, gdim)``).</span>
+<span class="sd">        p: Points of the first body, shape ``(3,)`` or</span>
+<span class="sd">            ``(num_points, 3)`` with at least one point.</span>
+<span class="sd">        q: Points of the second body, with the same layout as ``p``.</span>
+<span class="sd">        max_iterations: Maximum number of GJK simplex updates. Must be</span>
+<span class="sd">            at least one.</span>
 
 <span class="sd">    Returns:</span>
-<span class="sd">        Shortest vector between the two bodies.</span>
+<span class="sd">        Shortest vector from ``q`` toward ``p`` (closest point on ``p``</span>
+<span class="sd">        minus closest point on ``q``), with shape ``(3,)`` and the input</span>
+<span class="sd">        dtype, and a Boolean convergence flag. If the flag is false,</span>
+<span class="sd">        the norm of the last iterate is an upper bound on the distance</span>
+<span class="sd">        up to floating-point rounding.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">dtype</span> <span class="o">!=</span> <span class="n">q</span><span class="o">.</span><span class="n">dtype</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;p and q must have the same dtype.&quot;</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">issubdtype</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">_cpp</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">compute_distance_gjk_float32</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type,return-value]</span>
+        <span class="n">gjk</span> <span class="o">=</span> <span class="n">_cpp</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">compute_distance_gjk_float32</span>
     <span class="k">elif</span> <span class="n">np</span><span class="o">.</span><span class="n">issubdtype</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">_cpp</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">compute_distance_gjk_float64</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type,return-value]</span>
-    <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">&quot;Invalid dtype in compute_distance_gjk&quot;</span><span class="p">)</span></div>
+        <span class="n">gjk</span> <span class="o">=</span> <span class="n">_cpp</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">compute_distance_gjk_float64</span>  <span class="c1"># type: ignore[assignment]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">&quot;Invalid dtype in compute_distance_gjk&quot;</span><span class="p">)</span>
+    <span class="n">d</span><span class="p">,</span> <span class="n">converged</span> <span class="o">=</span> <span class="n">gjk</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">max_iterations</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span>
+    <span class="k">return</span> <span class="n">d</span><span class="p">,</span> <span class="n">converged</span>  <span class="c1"># type: ignore[return-value]</span></div>
 
 
 
 <div class="viewcode-block" id="compute_distances_gjk">
 <a class="viewcode-back" href="../../generated/dolfinx.geometry.html#dolfinx.geometry.compute_distances_gjk">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">compute_distances_gjk</span><span class="p">(</span>
-    <span class="n">bodies</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">]],</span> <span class="n">q</span><span class="p">:</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">],</span> <span class="n">num_threads</span><span class="p">:</span> <span class="nb">int</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Compute the distance between a set of convex bodies.</span>
+    <span class="n">bodies</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">]],</span>
+    <span class="n">q</span><span class="p">:</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">],</span>
+    <span class="n">num_threads</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">max_iterations</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">15</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Real</span><span class="p">],</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">bool_</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Compute distances from several convex bodies to a reference body.</span>
 
-<span class="sd">    For each convex body defined in `bodies`;</span>
-<span class="sd">    (a set of 3D points for each body) find the shortest distance vector</span>
-<span class="sd">    to the body `q` defined by another set of 3D points.</span>
-<span class="sd">    The method uses the</span>
-<span class="sd">    Gilbert-Johnson-Keerthi (GJK) distance algorithm.</span>
+<span class="sd">    All point arrays must have the same dtype, either ``float32`` or</span>
+<span class="sd">    ``float64``. See :func:`compute_distance_gjk` for when to use</span>
+<span class="sd">    ``float64``.</span>
 
 <span class="sd">    Args:</span>
-<span class="sd">        bodies: List of bodies, where each body is an array of</span>
-<span class="sd">            (``shape=(num_points_i, 3, gdim)``).</span>
-<span class="sd">        q: Body 2 list of points (``shape=(num_points_2, 3)``).</span>
-<span class="sd">        num_threads: Number of threads to use for GJK computation.</span>
+<span class="sd">        bodies: List of point arrays, one per body. Each array has shape</span>
+<span class="sd">            ``(3,)`` or ``(num_points, 3)``, with at least one point.</span>
+<span class="sd">        q: Points of the reference body, with the same layout as the</span>
+<span class="sd">            arrays in ``bodies``.</span>
+<span class="sd">        num_threads: Thread limit. Must be at least one.</span>
+<span class="sd">        max_iterations: Maximum number of GJK simplex updates per body.</span>
+<span class="sd">            Must be at least one.</span>
 
 <span class="sd">    Returns:</span>
-<span class="sd">        Shortest vector between the two bodies.</span>
+<span class="sd">        Shortest vectors from ``q`` toward each body, with shape</span>
+<span class="sd">        ``(num_bodies, 3)`` and the input dtype, and a Boolean array of</span>
+<span class="sd">        convergence flags with shape ``(num_bodies,)``. See</span>
+<span class="sd">        :func:`compute_distance_gjk` for the meaning of the flag.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">dtype</span> <span class="o">==</span> <span class="n">q</span><span class="o">.</span><span class="n">dtype</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">bodies</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;All bodies and q must have the same dtype.&quot;</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">issubdtype</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">_cpp</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">compute_distances_gjk_float32</span><span class="p">(</span><span class="n">bodies</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">num_threads</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type,return-value]</span>
+        <span class="n">gjk</span> <span class="o">=</span> <span class="n">_cpp</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">compute_distances_gjk_float32</span>
     <span class="k">elif</span> <span class="n">np</span><span class="o">.</span><span class="n">issubdtype</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">_cpp</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">compute_distances_gjk_float64</span><span class="p">(</span><span class="n">bodies</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">num_threads</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type,return-value]</span>
-    <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">&quot;Invalid dtype in compute_distances_gjk&quot;</span><span class="p">)</span></div>
+        <span class="n">gjk</span> <span class="o">=</span> <span class="n">_cpp</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">compute_distances_gjk_float64</span>  <span class="c1"># type: ignore[assignment]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">&quot;Invalid dtype in compute_distances_gjk&quot;</span><span class="p">)</span>
+    <span class="n">d</span><span class="p">,</span> <span class="n">converged</span> <span class="o">=</span> <span class="n">gjk</span><span class="p">(</span><span class="n">bodies</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">num_threads</span><span class="p">,</span> <span class="n">max_iterations</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span>
+    <span class="k">return</span> <span class="n">d</span><span class="p">,</span> <span class="n">converged</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">bool_</span><span class="p">)</span>  <span class="c1"># type: ignore[return-value]</span></div>
 
 
 
@@ -841,6 +874,11 @@
 
 <span class="sd">    Note:</span>
 <span class="sd">        ``dest_owner`` is sorted</span>
+
+<span class="sd">        A candidate cell is treated as containing a point if their GJK</span>
+<span class="sd">        distance is less than ``100 * eps`` times the largest absolute</span>
+<span class="sd">        mesh coordinate across all ranks. Here ``eps`` is the machine</span>
+<span class="sd">        epsilon of the mesh coordinate type.</span>
 
 <span class="sd">        An entry of ``src_owner`` is ``-1`` if the corresponding point</span>
 <span class="sd">        was not contained in any candidate cell and, if</span>

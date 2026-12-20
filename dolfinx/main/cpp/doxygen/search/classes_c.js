@@ -1,5 +1,4 @@
 var searchData=
 [
-  ['partitioner_0',['Partitioner',['../d6/d9d/structdolfinx_1_1graph_1_1Partitioner.html',1,'dolfinx::graph']]],
-  ['pointownershipdata_1',['PointOwnershipData',['../dd/da5/structdolfinx_1_1geometry_1_1PointOwnershipData.html',1,'dolfinx::geometry']]]
+  ['nearestpoint_0',['NearestPoint',['../da/dd5/structdolfinx_1_1geometry_1_1impl__gjk_1_1NearestPoint.html',1,'dolfinx::geometry::impl_gjk']]]
 ];

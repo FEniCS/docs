@@ -1,7 +1,7 @@
 var indexSectionsWithContent =
 {
   0: "abcdefghiklmnoprstuvwxz~",
-  1: "abcdefghiklmprstvxz",
+  1: "abcdefghiklmnprstvxz",
   2: "d",
   3: "adefipstu",
   4: "abcdefghiklmnoprstuvwx~",
