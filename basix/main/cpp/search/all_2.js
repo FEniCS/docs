@@ -31,7 +31,6 @@ var searchData=
   ['create_5fserendipity_28',['create_serendipity',['../namespacebasix_1_1element.html#ab36fc1b3671987199af23364acec633c',1,'basix::element']]],
   ['create_5fserendipity_5fcurl_29',['create_serendipity_curl',['../namespacebasix_1_1element.html#a4702cafc4c2ce8b46b4423c4418bb7bb',1,'basix::element']]],
   ['create_5fserendipity_5fdiv_30',['create_serendipity_div',['../namespacebasix_1_1element.html#a3a5630f1229e2ea4fe053a26a1682921',1,'basix::element']]],
-  ['create_5ftp_5felement_31',['create_tp_element',['../namespacebasix.html#ae7943e49b14c4df44efd7192821aed65',1,'basix']]],
-  ['cross_32',['cross',['../namespacebasix_1_1math.html#a6f8b7c695846f8a7af35206f5e1c9dab',1,'basix::math']]],
-  ['custom_33',['custom',['../namespacebasix_1_1element.html#ada0a7daa08f1923682c927786b8ee007a8b9035807842a4e4dbe009f3f1478127',1,'basix::element']]]
+  ['cross_31',['cross',['../namespacebasix_1_1math.html#a6f8b7c695846f8a7af35206f5e1c9dab',1,'basix::math']]],
+  ['custom_32',['custom',['../namespacebasix_1_1element.html#ada0a7daa08f1923682c927786b8ee007a8b9035807842a4e4dbe009f3f1478127',1,'basix::element']]]
 ];
