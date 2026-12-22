@@ -24,7 +24,7 @@ var searchData=
   ['reorder_5fgeom_5ffn_21',['reorder_geom_fn',['../d9/d69/namespacedolfinx_1_1graph.html#a51b289d3994a58739d216758f08e24ad',1,'dolfinx::graph']]],
   ['reorder_5fgraph_5ffn_22',['reorder_graph_fn',['../d9/d69/namespacedolfinx_1_1graph.html#a4b9b23cf5f7a7fa5366a402239eebb04',1,'dolfinx::graph']]],
   ['reorder_5flist_23',['reorder_list',['../d0/d47/mesh_2utils_8h.html#a2cad017d8388a61744256684191cdac5',1,'dolfinx::mesh::impl']]],
-  ['reorder_5frcm_24',['reorder_rcm',['../d9/d69/namespacedolfinx_1_1graph.html#a8320d82921113dfc63f0a4d451a99c7e',1,'dolfinx::graph']]],
+  ['reorder_5frcm_24',['reorder_rcm',['../d9/d69/namespacedolfinx_1_1graph.html#ad54e3f45b22e054ea51487bf22996adb',1,'dolfinx::graph']]],
   ['reorder_5fsfc_5fhilbert_25',['reorder_sfc_hilbert',['../d9/d69/namespacedolfinx_1_1graph.html#ac014886e521637bd69a6cbae82be8c80',1,'dolfinx::graph']]],
   ['reorder_5fsfc_5fmorton_26',['reorder_sfc_morton',['../d9/d69/namespacedolfinx_1_1graph.html#af1a7bb1cc3f1762ad92904368e330614',1,'dolfinx::graph']]],
   ['request_27',['Request',['../da/d71/classdolfinx_1_1MPI_1_1Request.html',1,'Request'],['../da/d71/classdolfinx_1_1MPI_1_1Request.html#a1b1dcdca6145fe726a6eeebae3a037aa',1,'dolfinx::MPI::Request::Request()=default'],['../da/d71/classdolfinx_1_1MPI_1_1Request.html#aaef2763191501bf5a8270f440e9b40e1',1,'dolfinx::MPI::Request::Request(const Request &amp;) noexcept'],['../da/d71/classdolfinx_1_1MPI_1_1Request.html#aa2238caaeb7519bf0fbc46389266d5d3',1,'dolfinx::MPI::Request::Request(Request &amp;&amp;request) noexcept']]],
