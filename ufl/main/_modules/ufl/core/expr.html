@@ -411,12 +411,14 @@
 <span class="c1"># Modified by Anders Logg, 2008</span>
 <span class="c1"># Modified by Massimiliano Leoni, 2016</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.core.ufl_type</span><span class="w"> </span><span class="kn">import</span> <span class="n">UFLObject</span><span class="p">,</span> <span class="n">UFLType</span><span class="p">,</span> <span class="n">update_ufl_type_attributes</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.core.compute_expr_hash</span><span class="w"> </span><span class="kn">import</span> <span class="n">compute_expr_hash</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.core.ufl_type</span><span class="w"> </span><span class="kn">import</span> <span class="n">UFLType</span><span class="p">,</span> <span class="n">ufl_type</span>
 
 
 <div class="viewcode-block" id="Expr">
 <a class="viewcode-back" href="../../../api/api-core.html#ufl.core.expr.Expr">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">Expr</span><span class="p">(</span><span class="n">metaclass</span><span class="o">=</span><span class="n">UFLType</span><span class="p">):</span>
+<span class="nd">@ufl_type</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Expr</span><span class="p">(</span><span class="n">UFLType</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Base class for all UFL expression types.</span>
 
 <span class="sd">    *Instance properties*</span>
@@ -453,35 +455,41 @@
 
 <span class="sd">        .. code-block:: python</span>
 
-<span class="sd">            @ufl_type()</span>
+<span class="sd">            @ufl_type</span>
 <span class="sd">            class MyOperator(Operator):</span>
 <span class="sd">                pass</span>
 
 <span class="sd">    *Type collections*</span>
-<span class="sd">        All ``Expr`` subclasses are collected by ``ufl_type`` in global</span>
-<span class="sd">        variables available via ``Expr``.</span>
-
-<span class="sd">    *Profiling*</span>
-<span class="sd">        Object creation statistics can be collected by doing</span>
-
-<span class="sd">        .. code-block:: python</span>
-
-<span class="sd">            Expr.ufl_enable_profiling()</span>
-<span class="sd">            # ... run some code</span>
-<span class="sd">            initstats, delstats = Expr.ufl_disable_profiling()</span>
-
-<span class="sd">        Giving a list of creation and deletion counts for each typecode.</span>
+<span class="sd">        Types registered by ``ufl_type`` are collected, indexed by typecode,</span>
+<span class="sd">        in ``ufl.core.ufl_type.registry``.</span>
 <span class="sd">    """</span>
 
-    <span class="c1"># --- Each Expr subclass must define __slots__ or _ufl_noslots_ at</span>
-    <span class="c1"># --- the top ---</span>
-    <span class="c1"># This is to freeze member variables for objects of this class and</span>
-    <span class="c1"># save memory by skipping the per-instance dict.</span>
+    <span class="n">ufl_operands</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="s2">"Expr"</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+    <span class="n">ufl_shape</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+    <span class="n">ufl_free_indices</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+    <span class="n">ufl_index_dimensions</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
 
+    <span class="n">_ufl_is_terminal_modifier_</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">_ufl_is_in_reference_frame_</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="c1"># Whether the type is a literal constant; read by form compilers.</span>
+    <span class="n">_ufl_is_literal_</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+
+    <span class="c1"># Subclasses should define __slots__ to freeze their member variables</span>
+    <span class="c1"># and save memory by skipping the per-instance dict.</span>
     <span class="vm">__slots__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"__weakref__"</span><span class="p">,</span> <span class="s2">"_hash"</span><span class="p">)</span>
-    <span class="c1"># _ufl_noslots_ = True</span>
 
     <span class="c1"># --- Basic object behaviour ---</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">__init_subclass__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Keep every expression type hashable.</span>
+
+<span class="sd">        Python sets ``__hash__`` to ``None`` on a class that defines ``__eq__``</span>
+<span class="sd">        without ``__hash__``. Expressions must stay hashable, so restore the</span>
+<span class="sd">        expression hash. Customise hashing through ``_ufl_compute_hash_``.</span>
+<span class="sd">        """</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">__init_subclass__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">cls</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"__hash__"</span><span class="p">,</span> <span class="n">Expr</span><span class="o">.</span><span class="fm">__hash__</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">cls</span><span class="o">.</span><span class="fm">__hash__</span> <span class="o">=</span> <span class="n">Expr</span><span class="o">.</span><span class="fm">__hash__</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">__getnewargs__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Get newargs tuple.</span>
@@ -497,154 +505,6 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Initialise."""</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_hash</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="c1"># This shows the principal behaviour of the hash function attached</span>
-    <span class="c1"># in ufl_type:</span>
-    <span class="c1"># def __hash__(self):</span>
-    <span class="c1">#     if self._hash is None:</span>
-    <span class="c1">#         self._hash = self._ufl_compute_hash_()</span>
-    <span class="c1">#     return self._hash</span>
-
-    <span class="c1"># --- Type traits are added to subclasses by the ufl_type class</span>
-    <span class="c1"># --- decorator ---</span>
-
-    <span class="c1"># Note: Some of these are modified after the Expr class definition</span>
-    <span class="c1"># because Expr is not defined yet at this point.  Note: Boolean</span>
-    <span class="c1"># type traits that categorize types are mostly set to None for</span>
-    <span class="c1"># Expr but should be True or False for any non-abstract type.</span>
-
-    <span class="c1"># A reference to the UFL class itself.  This makes it possible to</span>
-    <span class="c1"># do type(f)._ufl_class_ and be sure you get the actual UFL class</span>
-    <span class="c1"># instead of a subclass from another library.</span>
-    <span class="n">_ufl_class_</span><span class="p">:</span> <span class="nb">type</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># type: ignore</span>
-
-    <span class="c1"># The handler name.  This is the name of the handler function you</span>
-    <span class="c1"># implement for this type in a multifunction.</span>
-    <span class="n">_ufl_handler_name_</span> <span class="o">=</span> <span class="s2">"expr"</span>
-
-    <span class="c1"># Number of operands, "varying" for some types, or None if not</span>
-    <span class="c1"># applicable for abstract types.</span>
-    <span class="n">_ufl_num_ops_</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="c1"># Type trait: If the type is a literal.</span>
-    <span class="n">_ufl_is_literal_</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="n">_ufl_is_terminal_</span><span class="p">:</span> <span class="nb">bool</span>
-
-    <span class="c1"># Type trait: If the type is classified as a 'terminal modifier',</span>
-    <span class="c1"># for form compiler use.</span>
-    <span class="n">_ufl_is_terminal_modifier_</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="c1"># Type trait: If the type is a shaping operator.  Shaping</span>
-    <span class="c1"># operations include indexing, slicing, transposing, i.e. not</span>
-    <span class="c1"># introducing computation of a new value.</span>
-    <span class="n">_ufl_is_shaping_</span> <span class="o">=</span> <span class="kc">False</span>
-
-    <span class="c1"># Type trait: If the type is in reference frame.</span>
-    <span class="n">_ufl_is_in_reference_frame_</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="c1"># Type trait: If the type is a restriction to a geometric entity.</span>
-    <span class="n">_ufl_is_restriction_</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="c1"># Type trait: If the type is evaluation in a particular way.</span>
-    <span class="n">_ufl_is_evaluation_</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="c1"># Type trait: If the type is a differential operator.</span>
-    <span class="n">_ufl_is_differential_</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="c1"># Type trait: If the type is purely scalar, having no shape or</span>
-    <span class="c1"># indices.</span>
-    <span class="n">_ufl_is_scalar_</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="c1"># Type trait: If the type never has free indices.</span>
-    <span class="n">_ufl_is_index_free_</span> <span class="o">=</span> <span class="kc">False</span>
-
-    <span class="c1"># --- All subclasses must define these object attributes ---</span>
-
-    <span class="c1"># Each subclass of Expr is checked to have these properties in</span>
-    <span class="c1"># ufl_type</span>
-    <span class="n">_ufl_required_properties_</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="c1"># A tuple of operands, all of them Expr instances.</span>
-        <span class="s2">"ufl_operands"</span><span class="p">,</span>
-        <span class="c1"># A tuple of ints, the value shape of the expression.</span>
-        <span class="s2">"ufl_shape"</span><span class="p">,</span>
-        <span class="c1"># A tuple of free index counts.</span>
-        <span class="s2">"ufl_free_indices"</span><span class="p">,</span>
-        <span class="c1"># A tuple providing the int dimension for each free index.</span>
-        <span class="s2">"ufl_index_dimensions"</span><span class="p">,</span>
-    <span class="p">)</span>
-
-    <span class="n">ufl_operands</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="s2">"Expr"</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
-    <span class="n">ufl_shape</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
-    <span class="n">_ufl_typecode_</span><span class="p">:</span> <span class="nb">int</span>
-    <span class="n">ufl_free_indices</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
-
-    <span class="c1"># Each subclass of Expr is checked to have these methods in</span>
-    <span class="c1"># ufl_type</span>
-    <span class="c1"># FIXME: Add more and enable all</span>
-    <span class="n">_ufl_required_methods_</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="c1"># To compute the hash on demand, this method is called.</span>
-        <span class="s2">"_ufl_compute_hash_"</span><span class="p">,</span>
-        <span class="c1"># The data returned from this method is used to compute the</span>
-        <span class="c1"># signature of a form</span>
-        <span class="s2">"_ufl_signature_data_"</span><span class="p">,</span>
-        <span class="c1"># The == operator must be implemented to compare for identical</span>
-        <span class="c1"># representation, used by set() and dict(). The __hash__</span>
-        <span class="c1"># operator is added by ufl_type.</span>
-        <span class="s2">"__eq__"</span><span class="p">,</span>
-        <span class="c1"># To reconstruct an object of the same type with operands or</span>
-        <span class="c1"># properties changed.</span>
-        <span class="s2">"_ufl_expr_reconstruct_"</span><span class="p">,</span>  <span class="c1"># Implemented in Operator and Terminal so this should never fail</span>
-        <span class="c1"># "ufl_cell",</span>
-        <span class="c1"># "ufl_domain",</span>
-        <span class="c1"># "__str__",</span>
-        <span class="c1"># "__repr__",</span>
-    <span class="p">)</span>
-
-    <span class="c1"># --- Global variables for collecting all types ---</span>
-
-    <span class="c1"># A global dict mapping language_operator_name to the type it</span>
-    <span class="c1"># produces</span>
-    <span class="n">_ufl_language_operators_</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-
-    <span class="c1"># List of all terminal modifier types</span>
-    <span class="n">_ufl_terminal_modifiers_</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">UFLObject</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-
-    <span class="c1"># --- Mechanism for profiling object creation and deletion ---</span>
-
-    <span class="c1"># Backup of default init and del</span>
-    <span class="n">_ufl_regular__init__</span> <span class="o">=</span> <span class="fm">__init__</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">_ufl_profiling__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Replacement constructor with object counting."""</span>
-        <span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_regular__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
-        <span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_obj_init_counts_</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_ufl_typecode_</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">_ufl_profiling__del__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Replacement destructor with object counting."""</span>
-        <span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_obj_del_counts_</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_ufl_typecode_</span><span class="p">]</span> <span class="o">-=</span> <span class="mi">1</span>
-
-<div class="viewcode-block" id="Expr.ufl_enable_profiling">
-<a class="viewcode-back" href="../../../api/api-core.html#ufl.core.expr.Expr.ufl_enable_profiling">[docs]</a>
-    <span class="nd">@staticmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">ufl_enable_profiling</span><span class="p">():</span>
-<span class="w">        </span><span class="sd">"""Turn on the object counting mechanism and reset counts to zero."""</span>
-        <span class="n">Expr</span><span class="o">.</span><span class="fm">__init__</span> <span class="o">=</span> <span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_profiling__init__</span>
-        <span class="nb">setattr</span><span class="p">(</span><span class="n">Expr</span><span class="p">,</span> <span class="s2">"__del__"</span><span class="p">,</span> <span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_profiling__del__</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_obj_init_counts_</span><span class="p">)):</span>
-            <span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_obj_init_counts_</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
-            <span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_obj_del_counts_</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span></div>
-
-
-<div class="viewcode-block" id="Expr.ufl_disable_profiling">
-<a class="viewcode-back" href="../../../api/api-core.html#ufl.core.expr.Expr.ufl_disable_profiling">[docs]</a>
-    <span class="nd">@staticmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">ufl_disable_profiling</span><span class="p">():</span>
-<span class="w">        </span><span class="sd">"""Turn off the object counting mechanism. Return object init and del counts."""</span>
-        <span class="n">Expr</span><span class="o">.</span><span class="fm">__init__</span> <span class="o">=</span> <span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_regular__init__</span>
-        <span class="nb">delattr</span><span class="p">(</span><span class="n">Expr</span><span class="p">,</span> <span class="s2">"__del__"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">(</span><span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_obj_init_counts_</span><span class="p">,</span> <span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_obj_del_counts_</span><span class="p">)</span></div>
-
 
     <span class="c1"># === Abstract functions that must be implemented by subclasses ===</span>
 
@@ -662,7 +522,7 @@
 <a class="viewcode-back" href="../../../api/api-core.html#ufl.core.expr.Expr.evaluate">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">evaluate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">mapping</span><span class="p">,</span> <span class="n">component</span><span class="p">,</span> <span class="n">index_values</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Evaluate expression at given coordinate with given values for terminals."""</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Symbolic evaluation of </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_ufl_class_</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> not available."</span><span class="p">)</span></div>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Symbolic evaluation of </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> not available."</span><span class="p">)</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_ufl_evaluate_scalar_</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -730,7 +590,7 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_ufl_err_str_</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Return a short string to represent this Expr in an error message."""</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"&lt;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_ufl_class_</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> id=</span><span class="si">{</span><span class="nb">id</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="si">}</span><span class="s2">&gt;"</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"&lt;</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> id=</span><span class="si">{</span><span class="nb">id</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="si">}</span><span class="s2">&gt;"</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_simplify_indexed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">multiindex</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Return a simplified Expr used in the constructor of Indexed(self, multiindex)."""</span>
@@ -745,6 +605,10 @@
 <span class="sd">        mathematically equal or equivalent! Used by sets and dicts.</span>
 <span class="sd">        """</span>
         <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="vm">__class__</span><span class="o">.</span><span class="fm">__eq__</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__hash__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Return hash."""</span>
+        <span class="k">return</span> <span class="n">compute_expr_hash</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__len__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Length of expression. Used for iteration over vector expressions."""</span>
@@ -869,15 +733,6 @@
 <span class="w">        </span><span class="sd">"""Get item."""</span>
         <span class="k">pass</span></div>
 
-
-
-<span class="c1"># Initializing traits here because Expr is not defined in the class</span>
-<span class="c1"># declaration</span>
-<span class="n">Expr</span><span class="o">.</span><span class="n">_ufl_class_</span> <span class="o">=</span> <span class="n">Expr</span>
-
-<span class="c1"># Update Expr with metaclass properties (e.g. typecode or handler name)</span>
-<span class="c1"># Explicitly done here instead of using `@ufl_type` to avoid circular imports.</span>
-<span class="n">update_ufl_type_attributes</span><span class="p">(</span><span class="n">Expr</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="ufl_err_str">
