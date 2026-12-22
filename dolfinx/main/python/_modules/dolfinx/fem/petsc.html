@@ -453,16 +453,15 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">ctypes</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_ctypes</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">typing</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">overload</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">petsc4py</span><span class="w"> </span><span class="kn">import</span> <span class="n">PETSc</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">dolfinx</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dolfinx.log</span><span class="w"> </span><span class="kn">import</span> <span class="n">LogLevel</span><span class="p">,</span> <span class="n">log</span>
 
 <span class="k">if</span> <span class="ow">not</span> <span class="n">dolfinx</span><span class="o">.</span><span class="n">has_petsc4py</span><span class="p">:</span>
     <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">&quot;DOLFINx has not been built with petsc4py support.&quot;</span><span class="p">)</span>
@@ -505,14 +504,11 @@
     <span class="s2">&quot;assemble_residual&quot;</span><span class="p">,</span>
     <span class="s2">&quot;assemble_vector&quot;</span><span class="p">,</span>
     <span class="s2">&quot;assign&quot;</span><span class="p">,</span>
-    <span class="s2">&quot;cffi_utils&quot;</span><span class="p">,</span>
     <span class="s2">&quot;create_matrix&quot;</span><span class="p">,</span>
     <span class="s2">&quot;create_vector&quot;</span><span class="p">,</span>
-    <span class="s2">&quot;ctypes_utils&quot;</span><span class="p">,</span>
     <span class="s2">&quot;discrete_curl&quot;</span><span class="p">,</span>
     <span class="s2">&quot;discrete_gradient&quot;</span><span class="p">,</span>
     <span class="s2">&quot;interpolation_matrix&quot;</span><span class="p">,</span>
-    <span class="s2">&quot;numba_utils&quot;</span><span class="p">,</span>
     <span class="s2">&quot;set_bc&quot;</span><span class="p">,</span>
 <span class="p">]</span>
 
@@ -2983,213 +2979,19 @@
 
 
 
-<span class="c1"># Symbols resolve through petsc4py&#39;s extension module, which links the</span>
-<span class="c1"># PETSc library</span>
-<span class="n">_PETSC_LIB</span> <span class="o">=</span> <span class="n">PETSc</span><span class="o">.</span><span class="vm">__file__</span>
+<span class="n">_MOVED_TO_LA_PETSC</span> <span class="o">=</span> <span class="p">(</span><span class="s2">&quot;cffi_utils&quot;</span><span class="p">,</span> <span class="s2">&quot;ctypes_utils&quot;</span><span class="p">,</span> <span class="s2">&quot;numba_utils&quot;</span><span class="p">)</span>
 
 
-<div class="viewcode-block" id="numba_utils">
-<a class="viewcode-back" href="../../../generated/dolfinx.fem.petsc.html#dolfinx.fem.petsc.numba_utils">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">numba_utils</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Utility attributes for working with Numba and PETSc.</span>
-
-<span class="sd">    These attributes are convenience functions for calling PETSc C</span>
-<span class="sd">    functions from within Numba functions.</span>
-
-<span class="sd">    Note:</span>
-<span class="sd">        `Numba &lt;https://numba.pydata.org/&gt;`_ must be available</span>
-<span class="sd">        to use these utilities.</span>
-
-<span class="sd">    Examples:</span>
-<span class="sd">        A typical use of these utility functions is::</span>
-
-<span class="sd">            import numpy as np</span>
-<span class="sd">            import numpy.typing as npt</span>
-<span class="sd">            def set_vals(A: int,</span>
-<span class="sd">                         m: int, rows: npt.NDArray[PETSc.IntType],</span>
-<span class="sd">                         n: int, cols: npt.NDArray[PETSc.IntType],</span>
-<span class="sd">                         data: npt.NDArray[PETSc.ScalarType], mode: int):</span>
-<span class="sd">                MatSetValuesLocal(A, m, rows.ctypes, n, cols.ctypes,</span>
-<span class="sd">                                  data.ctypes, mode)</span>
-<span class="sd">    &quot;&quot;&quot;</span>
-
-    <span class="k">try</span><span class="p">:</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">llvmlite.binding</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_llvmlite_binding</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">numba</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_numba</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">numba.core.types</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_numba_types</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">numba.core.typing</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_numba_typing</span>
-
-        <span class="n">_llvmlite_binding</span><span class="o">.</span><span class="n">load_library_permanently</span><span class="p">(</span><span class="n">_PETSC_LIB</span><span class="p">)</span>
-
-        <span class="n">_int</span> <span class="o">=</span> <span class="n">_numba</span><span class="o">.</span><span class="n">from_dtype</span><span class="p">(</span><span class="n">PETSc</span><span class="o">.</span><span class="n">IntType</span><span class="p">)</span>
-        <span class="n">_scalar</span> <span class="o">=</span> <span class="n">_numba</span><span class="o">.</span><span class="n">from_dtype</span><span class="p">(</span><span class="n">PETSc</span><span class="o">.</span><span class="n">ScalarType</span><span class="p">)</span>
-        <span class="n">_int_ptr</span> <span class="o">=</span> <span class="n">_numba_types</span><span class="o">.</span><span class="n">CPointer</span><span class="p">(</span><span class="n">_int</span><span class="p">)</span>
-        <span class="n">_scalar_ptr</span> <span class="o">=</span> <span class="n">_numba_types</span><span class="o">.</span><span class="n">CPointer</span><span class="p">(</span><span class="n">_scalar</span><span class="p">)</span>
-        <span class="n">_MatSetValues_sig</span> <span class="o">=</span> <span class="n">_numba_typing</span><span class="o">.</span><span class="n">signature</span><span class="p">(</span>
-            <span class="n">_numba_types</span><span class="o">.</span><span class="n">intc</span><span class="p">,</span>
-            <span class="n">_numba_types</span><span class="o">.</span><span class="n">uintp</span><span class="p">,</span>
-            <span class="n">_int</span><span class="p">,</span>
-            <span class="n">_int_ptr</span><span class="p">,</span>
-            <span class="n">_int</span><span class="p">,</span>
-            <span class="n">_int_ptr</span><span class="p">,</span>
-            <span class="n">_scalar_ptr</span><span class="p">,</span>
-            <span class="n">_numba_types</span><span class="o">.</span><span class="n">intc</span><span class="p">,</span>
+<span class="k">def</span><span class="w"> </span><span class="fm">__getattr__</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">typing</span><span class="o">.</span><span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Forward names moved to :mod:`dolfinx.la.petsc` (deprecated).&quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">_MOVED_TO_LA_PETSC</span><span class="p">:</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">&quot;dolfinx.fem.petsc.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> is deprecated. Use dolfinx.la.petsc.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> instead.&quot;</span><span class="p">,</span>
+            <span class="ne">DeprecationWarning</span><span class="p">,</span>
+            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
         <span class="p">)</span>
-        <span class="n">MatSetValuesLocal</span> <span class="o">=</span> <span class="n">_numba_types</span><span class="o">.</span><span class="n">ExternalFunction</span><span class="p">(</span><span class="s2">&quot;MatSetValuesLocal&quot;</span><span class="p">,</span> <span class="n">_MatSetValues_sig</span><span class="p">)</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;See PETSc `MatSetValuesLocal</span>
-<span class="sd">        &lt;https://petsc.org/release/manualpages/Mat/MatSetValuesLocal&gt;`_</span>
-<span class="sd">        documentation.&quot;&quot;&quot;</span>
-
-        <span class="n">MatSetValuesBlockedLocal</span> <span class="o">=</span> <span class="n">_numba_types</span><span class="o">.</span><span class="n">ExternalFunction</span><span class="p">(</span>
-            <span class="s2">&quot;MatSetValuesBlockedLocal&quot;</span><span class="p">,</span> <span class="n">_MatSetValues_sig</span>
-        <span class="p">)</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;See PETSc `MatSetValuesBlockedLocal</span>
-<span class="sd">        &lt;https://petsc.org/release/manualpages/Mat/MatSetValuesBlockedLocal&gt;`_</span>
-<span class="sd">        documentation.&quot;&quot;&quot;</span>
-    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
-        <span class="c1"># numba/llvmlite not installed; numba bindings unavailable</span>
-        <span class="k">pass</span></div>
-
-
-
-<div class="viewcode-block" id="ctypes_utils">
-<a class="viewcode-back" href="../../../generated/dolfinx.fem.petsc.html#dolfinx.fem.petsc.ctypes_utils">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">ctypes_utils</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Utility attributes for working with ctypes and PETSc.</span>
-
-<span class="sd">    These attributes are convenience functions for calling PETSc C</span>
-<span class="sd">    functions, typically from within Numba functions.</span>
-
-<span class="sd">    Examples:</span>
-<span class="sd">        A typical use of these utility functions is::</span>
-
-<span class="sd">            import numpy as np</span>
-<span class="sd">            import numpy.typing as npt</span>
-<span class="sd">            def set_vals(A: int,</span>
-<span class="sd">                         m: int, rows: npt.NDArray[PETSc.IntType],</span>
-<span class="sd">                         n: int, cols: npt.NDArray[PETSc.IntType],</span>
-<span class="sd">                         data: npt.NDArray[PETSc.ScalarType], mode: int):</span>
-<span class="sd">                MatSetValuesLocal(A, m, rows.ctypes, n, cols.ctypes,</span>
-<span class="sd">                                  data.ctypes, mode)</span>
-<span class="sd">    &quot;&quot;&quot;</span>
-
-    <span class="n">_lib_ctypes</span> <span class="o">=</span> <span class="n">_ctypes</span><span class="o">.</span><span class="n">cdll</span><span class="o">.</span><span class="n">LoadLibrary</span><span class="p">(</span><span class="n">_PETSC_LIB</span><span class="p">)</span>
-
-    <span class="c1"># Note: ctypes does not have complex types, hence we use void* for</span>
-    <span class="c1"># scalar data</span>
-    <span class="n">_int</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ctypeslib</span><span class="o">.</span><span class="n">as_ctypes_type</span><span class="p">(</span><span class="n">PETSc</span><span class="o">.</span><span class="n">IntType</span><span class="p">)</span>
-    <span class="n">_MatSetValues_argtypes</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">_ctypes</span><span class="o">.</span><span class="n">c_void_p</span><span class="p">,</span>
-        <span class="n">_int</span><span class="p">,</span>
-        <span class="n">_ctypes</span><span class="o">.</span><span class="n">POINTER</span><span class="p">(</span><span class="n">_int</span><span class="p">),</span>
-        <span class="n">_int</span><span class="p">,</span>
-        <span class="n">_ctypes</span><span class="o">.</span><span class="n">POINTER</span><span class="p">(</span><span class="n">_int</span><span class="p">),</span>
-        <span class="n">_ctypes</span><span class="o">.</span><span class="n">c_void_p</span><span class="p">,</span>
-        <span class="n">_ctypes</span><span class="o">.</span><span class="n">c_int</span><span class="p">,</span>
-    <span class="p">]</span>
-
-    <span class="n">MatSetValuesLocal</span> <span class="o">=</span> <span class="n">_lib_ctypes</span><span class="o">.</span><span class="n">MatSetValuesLocal</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;See PETSc `MatSetValuesLocal</span>
-<span class="sd">    &lt;https://petsc.org/release/manualpages/Mat/MatSetValuesLocal&gt;`_</span>
-<span class="sd">    documentation.&quot;&quot;&quot;</span>
-    <span class="n">MatSetValuesLocal</span><span class="o">.</span><span class="n">argtypes</span> <span class="o">=</span> <span class="n">_MatSetValues_argtypes</span>
-
-    <span class="n">MatSetValuesBlockedLocal</span> <span class="o">=</span> <span class="n">_lib_ctypes</span><span class="o">.</span><span class="n">MatSetValuesBlockedLocal</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;See PETSc `MatSetValuesBlockedLocal</span>
-<span class="sd">    &lt;https://petsc.org/release/manualpages/Mat/MatSetValuesBlockedLocal&gt;`_</span>
-<span class="sd">    documentation.&quot;&quot;&quot;</span>
-    <span class="n">MatSetValuesBlockedLocal</span><span class="o">.</span><span class="n">argtypes</span> <span class="o">=</span> <span class="n">_MatSetValues_argtypes</span></div>
-
-
-
-<div class="viewcode-block" id="cffi_utils">
-<a class="viewcode-back" href="../../../generated/dolfinx.fem.petsc.html#dolfinx.fem.petsc.cffi_utils">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">cffi_utils</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Utility attributes for working with CFFI (ABI mode) and Numba.</span>
-
-<span class="sd">    Registers Numba&#39;s complex types with CFFI.</span>
-
-<span class="sd">    If PETSc is available, CFFI convenience functions for calling PETSc C</span>
-<span class="sd">    functions are also created. These are typically called from within</span>
-<span class="sd">    Numba functions.</span>
-
-<span class="sd">    Note:</span>
-<span class="sd">        `CFFI &lt;https://cffi.readthedocs.io/&gt;`_ and  `Numba</span>
-<span class="sd">        &lt;https://numba.pydata.org/&gt;`_ must be available to use these</span>
-<span class="sd">        utilities.</span>
-
-<span class="sd">    Examples:</span>
-<span class="sd">        A typical use of these utility functions is::</span>
-
-<span class="sd">            import numpy as np</span>
-<span class="sd">            import numpy.typing as npt</span>
-<span class="sd">            def set_vals(A: int,</span>
-<span class="sd">                         m: int, rows: npt.NDArray[PETSc.IntType],</span>
-<span class="sd">                         n: int, cols: npt.NDArray[PETSc.IntType],</span>
-<span class="sd">                         data: npt.NDArray[PETSc.ScalarType], mode: int):</span>
-<span class="sd">                MatSetValuesLocal(A, m, ffi.from_buffer(rows), n,</span>
-<span class="sd">                                  ffi.from_buffer(cols),</span>
-<span class="sd">                                  ffi.from_buffer(data), mode)</span>
-<span class="sd">    &quot;&quot;&quot;</span>
-
-    <span class="kn">import</span><span class="w"> </span><span class="nn">cffi</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_cffi</span>
-
-    <span class="n">_ffi</span> <span class="o">=</span> <span class="n">_cffi</span><span class="o">.</span><span class="n">FFI</span><span class="p">()</span>
-
-    <span class="k">try</span><span class="p">:</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">numba</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_numba</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">numba.core.typing.cffi_utils</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_cffi_support</span>
-
-        <span class="c1"># Register complex types</span>
-        <span class="n">_cffi_support</span><span class="o">.</span><span class="n">register_type</span><span class="p">(</span><span class="n">_ffi</span><span class="o">.</span><span class="n">typeof</span><span class="p">(</span><span class="s2">&quot;float _Complex&quot;</span><span class="p">),</span> <span class="n">_numba</span><span class="o">.</span><span class="n">types</span><span class="o">.</span><span class="n">complex64</span><span class="p">)</span>
-        <span class="n">_cffi_support</span><span class="o">.</span><span class="n">register_type</span><span class="p">(</span><span class="n">_ffi</span><span class="o">.</span><span class="n">typeof</span><span class="p">(</span><span class="s2">&quot;double _Complex&quot;</span><span class="p">),</span> <span class="n">_numba</span><span class="o">.</span><span class="n">types</span><span class="o">.</span><span class="n">complex128</span><span class="p">)</span>
-
-    <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-        <span class="c1"># complex types already registered with numba/cffi</span>
-        <span class="k">pass</span>
-    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
-        <span class="n">log</span><span class="p">(</span>
-            <span class="n">LogLevel</span><span class="o">.</span><span class="n">DEBUG</span><span class="p">,</span>
-            <span class="s2">&quot;Could not import numba, so cffi/numba complex types were not registered.&quot;</span><span class="p">,</span>
-        <span class="p">)</span>
-
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">_lib_cffi</span> <span class="o">=</span> <span class="n">_ffi</span><span class="o">.</span><span class="n">dlopen</span><span class="p">(</span><span class="n">_PETSC_LIB</span><span class="p">)</span>
-
-        <span class="n">_CTYPES</span> <span class="o">=</span> <span class="p">{</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">int32</span><span class="p">:</span> <span class="s2">&quot;int32_t&quot;</span><span class="p">,</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">:</span> <span class="s2">&quot;int64_t&quot;</span><span class="p">,</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">:</span> <span class="s2">&quot;float&quot;</span><span class="p">,</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">:</span> <span class="s2">&quot;double&quot;</span><span class="p">,</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">complex64</span><span class="p">:</span> <span class="s2">&quot;float _Complex&quot;</span><span class="p">,</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">complex128</span><span class="p">:</span> <span class="s2">&quot;double _Complex&quot;</span><span class="p">,</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">longlong</span><span class="p">:</span> <span class="s2">&quot;long long&quot;</span><span class="p">,</span>
-        <span class="p">}</span>
-
-        <span class="n">_c_int_t</span> <span class="o">=</span> <span class="n">_CTYPES</span><span class="p">[</span><span class="n">PETSc</span><span class="o">.</span><span class="n">IntType</span><span class="p">]</span>  <span class="c1"># type: ignore</span>
-        <span class="n">_c_scalar_t</span> <span class="o">=</span> <span class="n">_CTYPES</span><span class="p">[</span><span class="n">PETSc</span><span class="o">.</span><span class="n">ScalarType</span><span class="p">]</span>  <span class="c1"># type: ignore</span>
-        <span class="n">_MatSetValues_params</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="sa">f</span><span class="s2">&quot;(void* mat, </span><span class="si">{</span><span class="n">_c_int_t</span><span class="si">}</span><span class="s2"> nrow, const </span><span class="si">{</span><span class="n">_c_int_t</span><span class="si">}</span><span class="s2">* irow, </span><span class="si">{</span><span class="n">_c_int_t</span><span class="si">}</span><span class="s2"> ncol,&quot;</span>
-            <span class="sa">f</span><span class="s2">&quot; const </span><span class="si">{</span><span class="n">_c_int_t</span><span class="si">}</span><span class="s2">* icol, const </span><span class="si">{</span><span class="n">_c_scalar_t</span><span class="si">}</span><span class="s2">* y, int addv)&quot;</span>
-        <span class="p">)</span>
-        <span class="n">_ffi</span><span class="o">.</span><span class="n">cdef</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">&quot;int MatSetValuesLocal</span><span class="si">{</span><span class="n">_MatSetValues_params</span><span class="si">}</span><span class="s2">;</span><span class="se">\n</span><span class="s2">&quot;</span>
-            <span class="sa">f</span><span class="s2">&quot;int MatSetValuesBlockedLocal</span><span class="si">{</span><span class="n">_MatSetValues_params</span><span class="si">}</span><span class="s2">;&quot;</span>
-        <span class="p">)</span>
-
-        <span class="n">MatSetValuesLocal</span> <span class="o">=</span> <span class="n">_lib_cffi</span><span class="o">.</span><span class="n">MatSetValuesLocal</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;See PETSc `MatSetValuesLocal</span>
-<span class="sd">        &lt;https://petsc.org/release/manualpages/Mat/MatSetValuesLocal&gt;`_</span>
-<span class="sd">        documentation.&quot;&quot;&quot;</span>
-
-        <span class="n">MatSetValuesBlockedLocal</span> <span class="o">=</span> <span class="n">_lib_cffi</span><span class="o">.</span><span class="n">MatSetValuesBlockedLocal</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;See PETSc `MatSetValuesBlockedLocal</span>
-<span class="sd">        &lt;https://petsc.org/release/manualpages/Mat/MatSetValuesBlockedLocal&gt;`_</span>
-<span class="sd">        documentation.&quot;&quot;&quot;</span>
-    <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-        <span class="c1"># PETSc scalar/index type has no corresponding C type in _CTYPES</span>
-        <span class="k">pass</span></div>
-
+        <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">dolfinx</span><span class="o">.</span><span class="n">la</span><span class="o">.</span><span class="n">petsc</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+    <span class="k">raise</span> <span class="ne">AttributeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;module </span><span class="si">{</span><span class="vm">__name__</span><span class="si">!r}</span><span class="s2"> has no attribute </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">&quot;</span><span class="p">)</span>
 </pre></div>
 
                 </article>
