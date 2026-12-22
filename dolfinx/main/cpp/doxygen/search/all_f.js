@@ -34,5 +34,6 @@ var searchData=
   ['reversed_5ffacet_5fbit_31',['reversed_facet_bit',['../dd/d7d/namespacedolfinx_1_1mesh.html#a867508bd70db3205f8b81470dade9dad',1,'dolfinx::mesh']]],
   ['ridge_32',['ridge',['../d8/dbf/namespacedolfinx_1_1fem.html#ac00c421a0f3a4e925538ebc7a05f2962a56c97903eddc9534396c7249d2e5aa1f',1,'dolfinx::fem']]],
   ['row_5fptr_33',['row_ptr',['../dc/dfa/classdolfinx_1_1la_1_1MatrixCSR.html#ad0f87c20451b1fe7ec61010d6ae1bddf',1,'dolfinx::la::MatrixCSR']]],
-  ['rowptr_5fcontainer_5ftype_34',['rowptr_container_type',['../dc/dfa/classdolfinx_1_1la_1_1MatrixCSR.html#a199aedf0b3d25f4550fdf6e3cdf9baa0',1,'dolfinx::la::MatrixCSR']]]
+  ['rowptr_5fcontainer_5ftype_34',['rowptr_container_type',['../dc/dfa/classdolfinx_1_1la_1_1MatrixCSR.html#a199aedf0b3d25f4550fdf6e3cdf9baa0',1,'dolfinx::la::MatrixCSR']]],
+  ['rows_5fequal_35',['rows_equal',['../d2/dc7/namespacedolfinx.html#aac76e156d12d56c683e3506ef0348946',1,'dolfinx']]]
 ];

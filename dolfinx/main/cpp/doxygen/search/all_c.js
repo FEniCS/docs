@@ -29,5 +29,6 @@ var searchData=
   ['num_5fpoints_26',['num_points',['../d2/db9/classdolfinx_1_1fem_1_1Expression.html#a72a6d1fc2de5c6a170323436846b93ed',1,'dolfinx::fem::Expression']]],
   ['num_5fsharing_5franks_27',['num_sharing_ranks',['../d7/de1/namespacedolfinx_1_1common.html#a8cbbce16a707f2453da507b59da1e89e',1,'dolfinx::common::num_sharing_ranks(const IndexMap &amp;map, std::span&lt; const std::int32_t &gt; indices, int bs)'],['../d7/de1/namespacedolfinx_1_1common.html#a01667b6c80fa31c7bb3e5f9d6dc8a9ad',1,'dolfinx::common::num_sharing_ranks(const IndexMap &amp;map, const Scatterer&lt; Container &gt; &amp;sc, std::span&lt; const std::int32_t &gt; indices, int bs)']]],
   ['num_5fsub_5fdofmaps_28',['num_sub_dofmaps',['../d7/d80/classdolfinx_1_1fem_1_1ElementDofLayout.html#afb636ae92874d58f639c9d8c539f52a6',1,'dolfinx::fem::ElementDofLayout']]],
-  ['num_5fsub_5felements_29',['num_sub_elements',['../df/d27/classdolfinx_1_1fem_1_1FiniteElement.html#abf6d258f77b4060f5d259fe7e877709b',1,'dolfinx::fem::FiniteElement']]]
+  ['num_5fsub_5felements_29',['num_sub_elements',['../df/d27/classdolfinx_1_1fem_1_1FiniteElement.html#abf6d258f77b4060f5d259fe7e877709b',1,'dolfinx::fem::FiniteElement']]],
+  ['num_5fsub_5franges_30',['num_sub_ranges',['../d7/de1/namespacedolfinx_1_1common.html#a6e8fff863313b67f36cd5daa532c62ac',1,'dolfinx::common']]]
 ];
