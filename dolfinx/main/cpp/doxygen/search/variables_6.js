@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['kernel_0',['kernel',['../dc/d73/structdolfinx_1_1fem_1_1integral__data.html#abf6c383ff08e44d76cef62adf2d35fae',1,'dolfinx::fem::integral_data']]]
+  ['index_5fmap_0',['index_map',['../d2/d3c/classdolfinx_1_1fem_1_1DofMap.html#a27ab5a4eaf813a5c1c8b637d27458c72',1,'dolfinx::fem::DofMap']]]
 ];

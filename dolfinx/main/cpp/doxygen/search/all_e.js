@@ -8,7 +8,7 @@ var searchData=
   ['parallel_5fminmax_5',['parallel_minmax',['../d7/de1/namespacedolfinx_1_1common.html#ab47654fe19564132b7374f4a4a141288',1,'dolfinx::common']]],
   ['parent_5fcell_6',['parent_cell',['../d9/dd6/namespacedolfinx_1_1refinement.html#a6c691bb389aec7339fcaba9d1d36f409a8590651f92c51895ca7d8effbf26e3a6',1,'dolfinx::refinement']]],
   ['parent_5ffacet_7',['parent_facet',['../d9/dd6/namespacedolfinx_1_1refinement.html#a6c691bb389aec7339fcaba9d1d36f409afaaa6ae5cd96d1dd51447fb6afb7d6f8',1,'dolfinx::refinement']]],
-  ['partition_5fcells_8',['partition_cells',['../d0/d47/mesh_2utils_8h.html#a8415d584cfdc7d7703ba882563038ed9',1,'dolfinx::mesh::impl']]],
+  ['partition_5fcells_8',['partition_cells',['../d0/d47/mesh_2utils_8h.html#aa7c00fcc82ac439a78fbbb2b9ee7d085',1,'dolfinx::mesh::impl']]],
   ['partition_5ffn_9',['partition_fn',['../d9/d69/namespacedolfinx_1_1graph.html#a0f5fdb3ef5a4abf9e7543321ba744f6f',1,'dolfinx::graph']]],
   ['partition_5fgraph_10',['partition_graph',['../d9/d69/namespacedolfinx_1_1graph.html#a9650a87141e9eb935e3576c124bef741',1,'dolfinx::graph']]],
   ['partition_5fsfc_5fhilbert_11',['partition_sfc_hilbert',['../d9/d69/namespacedolfinx_1_1graph.html#ab166a78a71ecf9179b4d0222c5b98be8',1,'dolfinx::graph']]],

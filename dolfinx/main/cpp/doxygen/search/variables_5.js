@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['index_5fmap_0',['index_map',['../d2/d3c/classdolfinx_1_1fem_1_1DofMap.html#a27ab5a4eaf813a5c1c8b637d27458c72',1,'dolfinx::fem::DofMap']]]
+  ['graph_0',['graph',['../dc/d59/structdolfinx_1_1mesh_1_1impl_1_1LocalDualGraph.html#a541b84d8ae99129811e09482dd995a81',1,'dolfinx::mesh::impl::LocalDualGraph']]]
 ];
