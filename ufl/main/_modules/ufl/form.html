@@ -426,7 +426,7 @@
     <span class="n">sort_domains</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.equation</span><span class="w"> </span><span class="kn">import</span> <span class="n">Equation</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.integral</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integral</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.integral</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integral</span><span class="p">,</span> <span class="n">SubdomainId</span><span class="p">,</span> <span class="n">subdomain_id_sort_key</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.utils.counted</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counted</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.utils.sorting</span><span class="w"> </span><span class="kn">import</span> <span class="n">sorted_by_count</span>
 
@@ -449,7 +449,7 @@
     <span class="c1"># [domain][integral_type][subdomain_id]</span>
     <span class="n">integrals_dict</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span>
         <span class="n">AbstractDomain</span><span class="p">,</span>
-        <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">typing</span><span class="o">.</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">int</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="nb">list</span><span class="p">[</span><span class="n">Integral</span><span class="p">]]]],</span>
+        <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">typing</span><span class="o">.</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="nb">dict</span><span class="p">[</span><span class="n">SubdomainId</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">Integral</span><span class="p">]]]],</span>
     <span class="p">]</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">defaultdict</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">defaultdict</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">list</span><span class="p">))))</span>
     <span class="k">for</span> <span class="n">integral</span> <span class="ow">in</span> <span class="n">integrals</span><span class="p">:</span>
         <span class="n">d</span> <span class="o">=</span> <span class="n">integral</span><span class="o">.</span><span class="n">ufl_domain</span><span class="p">()</span>
@@ -468,19 +468,13 @@
 
     <span class="n">all_integrals</span> <span class="o">=</span> <span class="p">[]</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">keyfunc</span><span class="p">(</span><span class="n">item</span><span class="p">):</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Integral</span><span class="p">):</span>
-            <span class="n">sid_int</span> <span class="o">=</span> <span class="n">item</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="c1"># As subdomain ids can be either int or tuples, we need to compare them</span>
-            <span class="n">sid_int</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span> <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="s2">"otherwise"</span> <span class="k">else</span> <span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">item</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">item</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">sid_int</span><span class="p">)</span>
-
     <span class="c1"># Order integrals canonically to increase signature stability</span>
     <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">sort_domains</span><span class="p">(</span><span class="n">integrals_dict</span><span class="p">):</span>
         <span class="k">for</span> <span class="n">it</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">integrals_dict</span><span class="p">[</span><span class="n">d</span><span class="p">]):</span>  <span class="c1"># str is sortable</span>
             <span class="k">for</span> <span class="n">extra_domain_itype_sortable</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">integrals_dict</span><span class="p">[</span><span class="n">d</span><span class="p">][</span><span class="n">it</span><span class="p">]):</span>
-                <span class="k">for</span> <span class="n">si</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">integrals_dict</span><span class="p">[</span><span class="n">d</span><span class="p">][</span><span class="n">it</span><span class="p">][</span><span class="n">extra_domain_itype_sortable</span><span class="p">],</span> <span class="n">key</span><span class="o">=</span><span class="n">keyfunc</span><span class="p">):</span>
+                <span class="k">for</span> <span class="n">si</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span>
+                    <span class="n">integrals_dict</span><span class="p">[</span><span class="n">d</span><span class="p">][</span><span class="n">it</span><span class="p">][</span><span class="n">extra_domain_itype_sortable</span><span class="p">],</span> <span class="n">key</span><span class="o">=</span><span class="n">subdomain_id_sort_key</span>
+                <span class="p">):</span>
                     <span class="n">unsorted_integrals</span> <span class="o">=</span> <span class="n">integrals_dict</span><span class="p">[</span><span class="n">d</span><span class="p">][</span><span class="n">it</span><span class="p">][</span><span class="n">extra_domain_itype_sortable</span><span class="p">][</span><span class="n">si</span><span class="p">]</span>
                     <span class="c1"># TODO: At this point we could order integrals by</span>
                     <span class="c1">#       metadata and integrand, or even add the</span>

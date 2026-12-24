@@ -406,8 +406,9 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">enum</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numbers</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">ufl</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.checks</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_python_scalar</span><span class="p">,</span> <span class="n">is_scalar_constant_expression</span>
@@ -417,6 +418,43 @@
 
 <span class="c1"># Export list for ufl.classes</span>
 <span class="n">__all_classes__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Integral"</span><span class="p">]</span>
+
+
+<span class="c1"># An integer marker, a name, or a tuple of markers and names</span>
+<span class="n">SubdomainId</span> <span class="o">=</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Integral</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">numbers</span><span class="o">.</span><span class="n">Integral</span> <span class="o">|</span> <span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_SubdomainIdKind</span><span class="p">(</span><span class="n">enum</span><span class="o">.</span><span class="n">IntEnum</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Kinds of subdomain id, in sort order."""</span>
+
+    <span class="n">OTHERWISE</span> <span class="o">=</span> <span class="n">enum</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">INTEGER</span> <span class="o">=</span> <span class="n">enum</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">EVERYWHERE</span> <span class="o">=</span> <span class="n">enum</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">NAME</span> <span class="o">=</span> <span class="n">enum</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">TUPLE</span> <span class="o">=</span> <span class="n">enum</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">subdomain_id_sort_key</span><span class="p">(</span><span class="n">subdomain_id</span><span class="p">:</span> <span class="n">SubdomainId</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">_SubdomainIdKind</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return a key to sort subdomain ids of different kinds.</span>
+
+<span class="sd">    Python cannot compare integers, strings and tuples with each other, so</span>
+<span class="sd">    the key starts with the kind of id. Tuples are compared entry by entry.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        subdomain_id: Integer, name, or tuple of integers and names.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The kind of id, and a value to compare ids of that kind.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">subdomain_id</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">_SubdomainIdKind</span><span class="o">.</span><span class="n">TUPLE</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">subdomain_id_sort_key</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">subdomain_id</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">subdomain_id</span> <span class="o">==</span> <span class="s2">"otherwise"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">_SubdomainIdKind</span><span class="o">.</span><span class="n">OTHERWISE</span><span class="p">,</span> <span class="n">subdomain_id</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">subdomain_id</span> <span class="o">==</span> <span class="s2">"everywhere"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">_SubdomainIdKind</span><span class="o">.</span><span class="n">EVERYWHERE</span><span class="p">,</span> <span class="n">subdomain_id</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">subdomain_id</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">_SubdomainIdKind</span><span class="o">.</span><span class="n">NAME</span><span class="p">,</span> <span class="n">subdomain_id</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">_SubdomainIdKind</span><span class="o">.</span><span class="n">INTEGER</span><span class="p">,</span> <span class="n">subdomain_id</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="Integral">
@@ -439,7 +477,7 @@
         <span class="n">integrand</span><span class="p">:</span> <span class="n">Expr</span><span class="p">,</span>
         <span class="n">integral_type</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">domain</span><span class="p">:</span> <span class="n">AbstractDomain</span><span class="p">,</span>
-        <span class="n">subdomain_id</span><span class="p">:</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Integral</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">numbers</span><span class="o">.</span><span class="n">Integral</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"everywhere"</span><span class="p">],</span>
+        <span class="n">subdomain_id</span><span class="p">:</span> <span class="n">SubdomainId</span><span class="p">,</span>
         <span class="n">metadata</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
         <span class="n">subdomain_data</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
         <span class="n">extra_domain_integral_type_map</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Mesh</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -450,7 +488,7 @@
 <span class="sd">            integrand: Integrand of the integral</span>
 <span class="sd">            integral_type: Type of integral, see: `ufl.measure._integral_types` for available types.</span>
 <span class="sd">            domain: Integration domain as an `ufl.Mesh`.</span>
-<span class="sd">            subdomain_id: Integer or tuple of integer restricting the integral to a subset of</span>
+<span class="sd">            subdomain_id: Id or tuple of ids restricting the integral to a subset of</span>
 <span class="sd">                entities, marked in some way through `subdomain_data`.</span>
 <span class="sd">            metadata: Metadata that is usually passed to the form compiler</span>
 <span class="sd">            subdomain_data: Data associated with the subdomain, can be anything</span>
