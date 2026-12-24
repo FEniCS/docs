@@ -412,6 +412,8 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">operator</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl</span><span class="w"> </span><span class="kn">import</span> <span class="n">sobolevspace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">Conj</span><span class="p">,</span> <span class="n">Imag</span><span class="p">,</span> <span class="n">Real</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.averaging</span><span class="w"> </span><span class="kn">import</span> <span class="n">CellAvg</span><span class="p">,</span> <span class="n">FacetAvg</span>
@@ -428,11 +430,12 @@
     <span class="n">OrCondition</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.constantvalue</span><span class="w"> </span><span class="kn">import</span> <span class="n">ComplexValue</span><span class="p">,</span> <span class="n">RealValue</span><span class="p">,</span> <span class="n">Zero</span><span class="p">,</span> <span class="n">as_ufl</span><span class="p">,</span> <span class="n">zero</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.core.terminal</span><span class="w"> </span><span class="kn">import</span> <span class="n">FormArgument</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.differentiation</span><span class="w"> </span><span class="kn">import</span> <span class="n">Curl</span><span class="p">,</span> <span class="n">Div</span><span class="p">,</span> <span class="n">Grad</span><span class="p">,</span> <span class="n">NablaDiv</span><span class="p">,</span> <span class="n">NablaGrad</span><span class="p">,</span> <span class="n">VariableDerivative</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract_domains</span><span class="p">,</span> <span class="n">extract_unique_domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract_domains</span><span class="p">,</span> <span class="n">extract_unique_domain</span><span class="p">,</span> <span class="n">find_geometric_dimension</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.form</span><span class="w"> </span><span class="kn">import</span> <span class="n">Form</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.functionspace</span><span class="w"> </span><span class="kn">import</span> <span class="n">FunctionSpace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">FacetNormal</span><span class="p">,</span> <span class="n">SpatialCoordinate</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.indexed</span><span class="w"> </span><span class="kn">import</span> <span class="n">Indexed</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.mathfunctions</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Acos</span><span class="p">,</span>
     <span class="n">Asin</span><span class="p">,</span>
@@ -468,7 +471,7 @@
     <span class="n">Trace</span><span class="p">,</span>
     <span class="n">Transposed</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.tensors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ListTensor</span><span class="p">,</span> <span class="n">as_matrix</span><span class="p">,</span> <span class="n">as_tensor</span><span class="p">,</span> <span class="n">as_vector</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.tensors</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_matrix</span><span class="p">,</span> <span class="n">as_tensor</span><span class="p">,</span> <span class="n">as_vector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.variable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Variable</span>
 
 <span class="c1"># --- Basic operators ---</span>
@@ -1330,6 +1333,47 @@
 <span class="c1"># --- Special function for exterior_derivative</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_smallest_sub_space</span><span class="p">(</span><span class="n">f</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Return the smallest sub space of a function space that holds ``f``.</span>
+
+<span class="sd">    ``f`` consists of consecutive components of a function ``w`` in ``V = V_1 x ... x V_n``.</span>
+<span class="sd">    The factors are the spaces ``V_i`` of the sub-elements, their own factors, and ``V`` itself.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algorithms.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract_component_element_and_domain</span><span class="p">,</span> <span class="n">extract_type</span>
+
+    <span class="p">(</span><span class="n">w</span><span class="p">,)</span> <span class="o">=</span> <span class="n">extract_type</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">FormArgument</span><span class="p">)</span>
+    <span class="n">f_components</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">ndindex</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)]</span>
+    <span class="n">w_components</span> <span class="o">=</span> <span class="p">[</span><span class="n">w</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">ndindex</span><span class="p">(</span><span class="n">w</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)]</span>
+    <span class="n">begin</span><span class="p">,</span> <span class="n">size</span> <span class="o">=</span> <span class="n">w_components</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">f_components</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">len</span><span class="p">(</span><span class="n">f_components</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">w_components</span><span class="p">[</span><span class="n">begin</span> <span class="p">:</span> <span class="n">begin</span> <span class="o">+</span> <span class="n">size</span><span class="p">]</span> <span class="o">!=</span> <span class="n">f_components</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Expecting consecutive components of </span><span class="si">{</span><span class="n">w</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="n">f</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+
+    <span class="n">V</span> <span class="o">=</span> <span class="n">w</span><span class="o">.</span><span class="n">ufl_function_space</span><span class="p">()</span>
+    <span class="n">element</span><span class="p">,</span> <span class="n">domain</span> <span class="o">=</span> <span class="n">extract_component_element_and_domain</span><span class="p">(</span>
+        <span class="n">V</span><span class="o">.</span><span class="n">ufl_element</span><span class="p">(),</span> <span class="n">V</span><span class="o">.</span><span class="n">ufl_domain</span><span class="p">(),</span> <span class="n">begin</span><span class="p">,</span> <span class="n">size</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">FunctionSpace</span><span class="p">(</span><span class="n">domain</span><span class="p">,</span> <span class="n">element</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_sobolev_space</span><span class="p">(</span><span class="n">f</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Return the Sobolev space of ``f``, which tells the kind of differential form ``f`` is."""</span>
+    <span class="n">components</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">ndindex</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)]</span>
+
+    <span class="c1"># 0-forms (H1, H2) and n-forms (L2) are scalar: each component of f is a form of its own</span>
+    <span class="n">spaces</span> <span class="o">=</span> <span class="p">{</span><span class="n">_smallest_sub_space</span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="o">.</span><span class="n">ufl_element</span><span class="p">()</span><span class="o">.</span><span class="n">sobolev_space</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">components</span><span class="p">}</span>
+    <span class="k">if</span> <span class="n">spaces</span> <span class="o">==</span> <span class="p">{</span><span class="n">sobolevspace</span><span class="o">.</span><span class="n">L2</span><span class="p">}</span> <span class="ow">or</span> <span class="n">spaces</span> <span class="o">&lt;=</span> <span class="p">{</span><span class="n">sobolevspace</span><span class="o">.</span><span class="n">H1</span><span class="p">,</span> <span class="n">sobolevspace</span><span class="o">.</span><span class="n">H2</span><span class="p">}:</span>
+        <span class="k">return</span> <span class="n">spaces</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
+
+    <span class="c1"># All other forms are vector-valued: f has to be a whole factor holding forms of one kind.</span>
+    <span class="c1"># The last axis is that of the form, so a tensor-valued f holds one form in each row.</span>
+    <span class="n">V</span> <span class="o">=</span> <span class="n">_smallest_sub_space</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">V</span><span class="o">.</span><span class="n">value_size</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">components</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Expecting all components of a function in </span><span class="si">{</span><span class="n">V</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">spaces</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">or</span> <span class="n">V</span><span class="o">.</span><span class="n">value_shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">:]</span> <span class="o">!=</span> <span class="p">(</span><span class="n">find_geometric_dimension</span><span class="p">(</span><span class="n">f</span><span class="p">),):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Expecting differential forms of one kind, not </span><span class="si">{</span><span class="n">f</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">V</span><span class="o">.</span><span class="n">ufl_element</span><span class="p">()</span><span class="o">.</span><span class="n">sobolev_space</span>
+
+
 <div class="viewcode-block" id="exterior_derivative">
 <a class="viewcode-back" href="../../api/api-ufl.html#ufl.exterior_derivative">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">exterior_derivative</span><span class="p">(</span><span class="n">f</span><span class="p">):</span>
@@ -1345,42 +1389,12 @@
 <span class="sd">    An integral of this result must use a measure that has a domain,</span>
 <span class="sd">    such as dx(mesh), or it must be added to other terms before integration.</span>
 <span class="sd">    """</span>
-    <span class="c1"># Extract the element from the input f</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">Indexed</span><span class="p">):</span>
-        <span class="n">expression</span><span class="p">,</span> <span class="n">indices</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">ufl_operands</span>
-        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">NotImplementedError</span>
-        <span class="n">index</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">indices</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
-        <span class="n">element</span> <span class="o">=</span> <span class="n">expression</span><span class="o">.</span><span class="n">ufl_element</span><span class="p">()</span>
-        <span class="k">while</span> <span class="n">index</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">sub_elements</span><span class="p">:</span>
-                <span class="k">if</span> <span class="n">e</span><span class="o">.</span><span class="n">value_size</span> <span class="o">&gt;</span> <span class="n">index</span><span class="p">:</span>
-                    <span class="n">element</span> <span class="o">=</span> <span class="n">e</span>
-                    <span class="k">break</span>
-                <span class="n">index</span> <span class="o">-=</span> <span class="n">e</span><span class="o">.</span><span class="n">value_size</span>
-    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">ListTensor</span><span class="p">):</span>
-        <span class="n">f0</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">ufl_operands</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-        <span class="n">f0expr</span><span class="p">,</span> <span class="n">f0indices</span> <span class="o">=</span> <span class="n">f0</span><span class="o">.</span><span class="n">ufl_operands</span>  <span class="c1"># FIXME: Assumption on type of f0!!!</span>
-        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">f0indices</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">NotImplementedError</span>
-        <span class="n">index</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">f0indices</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
-        <span class="n">element</span> <span class="o">=</span> <span class="n">f0expr</span><span class="o">.</span><span class="n">ufl_element</span><span class="p">()</span>
-        <span class="k">while</span> <span class="n">index</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">sub_elements</span><span class="p">:</span>
-                <span class="k">if</span> <span class="n">e</span><span class="o">.</span><span class="n">value_size</span> <span class="o">&gt;</span> <span class="n">index</span><span class="p">:</span>
-                    <span class="n">element</span> <span class="o">=</span> <span class="n">e</span>
-                    <span class="k">break</span>
-                <span class="n">index</span> <span class="o">-=</span> <span class="n">e</span><span class="o">.</span><span class="n">value_size</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">element</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">ufl_element</span><span class="p">()</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unable to determine element from </span><span class="si">{</span><span class="n">f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">space</span> <span class="o">=</span> <span class="n">_sobolev_space</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unable to determine element from </span><span class="si">{</span><span class="n">f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
 
-    <span class="n">domain</span> <span class="o">=</span> <span class="n">extract_unique_domain</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
-
-    <span class="n">gdim</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">geometric_dimension</span>
-    <span class="n">space</span> <span class="o">=</span> <span class="n">element</span><span class="o">.</span><span class="n">sobolev_space</span>
+    <span class="n">gdim</span> <span class="o">=</span> <span class="n">find_geometric_dimension</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">space</span> <span class="o">==</span> <span class="n">sobolevspace</span><span class="o">.</span><span class="n">L2</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">zero</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">ufl_shape</span><span class="p">)</span>
@@ -1397,7 +1411,7 @@
     <span class="k">elif</span> <span class="n">space</span> <span class="o">==</span> <span class="n">sobolevspace</span><span class="o">.</span><span class="n">HDiv</span> <span class="ow">or</span> <span class="n">space</span> <span class="o">==</span> <span class="n">sobolevspace</span><span class="o">.</span><span class="n">H1Div</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">div</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unable to determine exterior_derivative for element '</span><span class="si">{</span><span class="n">element</span><span class="si">!r}</span><span class="s2">'"</span><span class="p">)</span></div>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unable to determine exterior_derivative for Sobolev space </span><span class="si">{</span><span class="n">space</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></div>
 
 </pre></div>
 
