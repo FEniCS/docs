@@ -406,13 +406,17 @@
 <span class="c1"># Modified by Nacime Bouziani, 2020.</span>
 <span class="c1"># Modified by Jørgen S. Dokken 2023.</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numbers</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">typing</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">chain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">ufl</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.checks</span><span class="w"> </span><span class="kn">import</span> <span class="n">_is_scaling_constant</span><span class="p">,</span> <span class="n">is_scalar_constant_expression</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.constant</span><span class="w"> </span><span class="kn">import</span> <span class="n">Constant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.constantvalue</span><span class="w"> </span><span class="kn">import</span> <span class="n">Zero</span>
@@ -423,15 +427,14 @@
     <span class="n">AbstractDomain</span><span class="p">,</span>
     <span class="n">collect_domains</span><span class="p">,</span>
     <span class="n">extract_unique_domain</span><span class="p">,</span>
+    <span class="n">join_domains</span><span class="p">,</span>
     <span class="n">sort_domains</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.equation</span><span class="w"> </span><span class="kn">import</span> <span class="n">Equation</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ufl.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeometricQuantity</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.integral</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integral</span><span class="p">,</span> <span class="n">SubdomainId</span><span class="p">,</span> <span class="n">subdomain_id_sort_key</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.utils.counted</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counted</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.utils.sorting</span><span class="w"> </span><span class="kn">import</span> <span class="n">sorted_by_count</span>
-
-<span class="k">if</span> <span class="n">typing</span><span class="o">.</span><span class="n">TYPE_CHECKING</span><span class="p">:</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.classes</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractDomain</span>
 
 <span class="c1"># Export list for ufl.classes</span>
 <span class="n">__all_classes__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Form"</span><span class="p">,</span> <span class="s2">"BaseForm"</span><span class="p">,</span> <span class="s2">"ZeroBaseForm"</span><span class="p">]</span>
@@ -494,17 +497,37 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">BaseForm</span><span class="p">(</span><span class="n">UFLType</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Description of an object containing arguments."""</span>
 
-    <span class="n">ufl_operands</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="s2">"Expr | BaseForm"</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+    <span class="n">ufl_operands</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Expr</span> <span class="o">|</span> <span class="n">BaseForm</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
 
     <span class="c1"># Slots is kept empty to enable multiple inheritance with other</span>
     <span class="c1"># classes</span>
     <span class="vm">__slots__</span> <span class="o">=</span> <span class="p">()</span>
 
+    <span class="n">_arguments</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ufl</span><span class="o">.</span><span class="n">argument</span><span class="o">.</span><span class="n">BaseArgument</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_coefficients</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ufl</span><span class="o">.</span><span class="n">coefficient</span><span class="o">.</span><span class="n">BaseCoefficient</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_geometric_quantities</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">GeometricQuantity</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_domains</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">AbstractDomain</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Initialise."""</span>
-        <span class="c1"># Internal variables for caching form argument/coefficient data</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_arguments</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_coefficients</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="c1"># Internal variables for caching form argument/coefficient data.</span>
+        <span class="c1"># Subclasses provide the slots, since BaseForm is a mixin without any.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_arguments</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># type: ignore[misc]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_coefficients</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># type: ignore[misc]</span>
+
+    <span class="c1"># --- Required methods, which each subclass must implement ---</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_form_arguments</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Analyze which Argument and Coefficient objects can be found in the form."""</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Missing implementation of _analyze_form_arguments in </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">."</span>
+        <span class="p">)</span>
+
+<div class="viewcode-block" id="BaseForm.equals">
+<a class="viewcode-back" href="../../api/api-ufl.html#ufl.BaseForm.equals">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">equals</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Check whether this base form equals another."""</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Missing implementation of equals in </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span></div>
+
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_parent_type</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -586,7 +609,7 @@
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__add__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Add."""</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Number</span><span class="p">)</span> <span class="ow">and</span> <span class="n">other</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Number</span><span class="p">)</span> <span class="ow">and</span> <span class="n">other</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>  <span class="c1"># type: ignore[comparison-overlap]</span>
             <span class="c1"># Allow adding 0 or 0.0 as a no-op, needed for sum([a,b])</span>
             <span class="k">return</span> <span class="bp">self</span>
         <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="n">Zero</span><span class="p">):</span>
@@ -730,6 +753,15 @@
         <span class="s2">"_subdomain_data"</span><span class="p">,</span>
         <span class="s2">"_terminal_numbering"</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="n">_integration_domains</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">AbstractDomain</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_domain_numbering</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">AbstractDomain</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_subdomain_data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">AbstractDomain</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_coefficient_numbering</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">ufl</span><span class="o">.</span><span class="n">coefficient</span><span class="o">.</span><span class="n">Coefficient</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_constant_numbering</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Constant</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_terminal_numbering</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Expr</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_base_form_operators</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">base_form_operator</span><span class="o">.</span><span class="n">BaseFormOperator</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_hash</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">_signature</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
 
     <span class="c1"># The integrals of a Form are mapped by map_integrands, not as operands.</span>
     <span class="c1"># Thus a Form is a leaf of the DAG of a BaseForm that contains it.</span>
@@ -810,7 +842,7 @@
 
 <div class="viewcode-block" id="Form.ufl_domains">
 <a class="viewcode-back" href="../../api/api-ufl.html#ufl.Form.ufl_domains">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">ufl_domains</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">ufl_domains</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">AbstractDomain</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Return the geometric integration domains occuring in the form.</span>
 
 <span class="sd">        NB! This does not include domains of coefficients defined on</span>
@@ -820,6 +852,7 @@
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_integration_domains</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_analyze_domains</span><span class="p">()</span>
+        <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">_integration_domains</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_integration_domains</span></div>
 
 
@@ -967,7 +1000,7 @@
 
 <div class="viewcode-block" id="Form.equals">
 <a class="viewcode-back" href="../../api/api-ufl.html#ufl.Form.equals">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">equals</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">equals</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Evaluate ``bool(lhs_form == rhs_form)``."""</span>
         <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">other</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">Form</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span>
@@ -1053,7 +1086,7 @@
 
 <span class="sd">        Is equivalent to M == grad(f)**2*dx.</span>
 <span class="sd">        """</span>
-        <span class="n">repdict</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">repdict</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Expr</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 
         <span class="k">if</span> <span class="n">args</span><span class="p">:</span>
             <span class="n">arguments</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">arguments</span><span class="p">()</span>
@@ -1073,7 +1106,7 @@
                 <span class="k">else</span><span class="p">:</span>
                     <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Coefficient </span><span class="si">{</span><span class="n">ufl_err_str</span><span class="p">(</span><span class="n">f</span><span class="p">)</span><span class="si">}</span><span class="s2"> is not in form."</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">repdict</span><span class="p">:</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.formoperators</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algorithms.replace</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
 
             <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">repdict</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
@@ -1102,10 +1135,8 @@
 
     <span class="c1"># --- Analysis functions, precomputation and caching of various quantities</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_domains</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_domains</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Analyze domains."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">join_domains</span><span class="p">,</span> <span class="n">sort_domains</span>
-
         <span class="c1"># Collect integration domains.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_integration_domains</span> <span class="o">=</span> <span class="n">sort_domains</span><span class="p">(</span>
             <span class="n">join_domains</span><span class="p">([</span><span class="n">itg</span><span class="o">.</span><span class="n">ufl_domain</span><span class="p">()</span> <span class="k">for</span> <span class="n">itg</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_integrals</span><span class="p">])</span>
@@ -1116,7 +1147,7 @@
         <span class="p">)</span>
         <span class="n">domains_in_extra_domain_integral_type_map</span> <span class="o">-=</span> <span class="nb">set</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_integration_domains</span><span class="p">)</span>
         <span class="c1"># Collect domains in integrands.</span>
-        <span class="n">domains_in_integrands</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="n">domains_in_integrands</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">AbstractDomain</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
         <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">chain</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">arguments</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">coefficients</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">constants</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">geometric_quantities</span><span class="p">()</span>
         <span class="p">):</span>
@@ -1137,7 +1168,7 @@
         <span class="n">integrals</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">integrals</span><span class="p">()</span>
 
         <span class="c1"># Make clear data structures to collect subdomain data in</span>
-        <span class="n">subdomain_data</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">subdomain_data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">AbstractDomain</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="k">for</span> <span class="n">domain</span> <span class="ow">in</span> <span class="n">integration_domains</span><span class="p">:</span>
             <span class="n">subdomain_data</span><span class="p">[</span><span class="n">domain</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 
@@ -1154,7 +1185,7 @@
                 <span class="n">subdomain_data</span><span class="p">[</span><span class="n">domain</span><span class="p">][</span><span class="n">it</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">sd</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_subdomain_data</span> <span class="o">=</span> <span class="n">subdomain_data</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_form_arguments</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_form_arguments</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Analyze which Argument and Coefficient objects can be found in the form."""</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.algorithms.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract_terminals_with_domain</span>
 
@@ -1265,7 +1296,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_weights</span> <span class="o">=</span> <span class="n">weights</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_components</span> <span class="o">=</span> <span class="n">full_components</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_sum_variational_components</span><span class="p">()</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">ufl_operands</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_components</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ufl_operands</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_components</span><span class="p">)</span>
 
 <div class="viewcode-block" id="FormSum.components">
 <a class="viewcode-back" href="../../api/api-ufl.html#ufl.FormSum.components">[docs]</a>
@@ -1305,7 +1336,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_components</span> <span class="o">=</span> <span class="n">other_components</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_weights</span> <span class="o">=</span> <span class="n">new_weights</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_form_arguments</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_form_arguments</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return all ``Argument`` objects found in form."""</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">ufl.argument</span><span class="w"> </span><span class="kn">import</span> <span class="n">Coargument</span>
 
@@ -1328,7 +1359,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_arguments</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">arguments</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">argument_key</span><span class="p">))</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_coefficients</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">coefficients</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="o">.</span><span class="n">count</span><span class="p">()))</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_domains</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_domains</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Analyze which domains can be found in FormSum."""</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_domains</span> <span class="o">=</span> <span class="n">collect_domains</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">components</span><span class="p">())</span>
 
@@ -1351,7 +1382,7 @@
 
 <div class="viewcode-block" id="FormSum.equals">
 <a class="viewcode-back" href="../../api/api-ufl.html#ufl.FormSum.equals">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">equals</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">equals</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Evaluate ``bool(lhs_form == rhs_form)``."""</span>
         <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">other</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">FormSum</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span>
@@ -1422,6 +1453,7 @@
         <span class="s2">"form"</span><span class="p">,</span>
         <span class="s2">"ufl_operands"</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="n">_arguments</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ufl</span><span class="o">.</span><span class="n">argument</span><span class="o">.</span><span class="n">BaseArgument</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">arguments</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Initialise."""</span>
@@ -1439,12 +1471,12 @@
 <span class="w">        </span><span class="sd">"""Return a new object of the same type with new operands."""</span>
         <span class="k">return</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)(</span><span class="n">operands</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_form_arguments</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_form_arguments</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Analyze form arguments."""</span>
         <span class="c1"># `self._arguments` is already set in `BaseForm.__init__`</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_coefficients</span> <span class="o">=</span> <span class="p">()</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_domains</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_analyze_domains</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Analyze which domains can be found in ZeroBaseForm."""</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_domains</span> <span class="o">=</span> <span class="n">collect_domains</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ufl_operands</span><span class="p">)</span>
 
