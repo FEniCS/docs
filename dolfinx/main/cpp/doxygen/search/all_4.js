@@ -29,7 +29,7 @@ var searchData=
   ['expression_5fevaluate_2eh_26',['expression_evaluate.h',['../d3/d8d/expression__evaluate_8h.html',1,'']]],
   ['expression_5ffactory_2eh_27',['expression_factory.h',['../d0/dc9/expression__factory_8h.html',1,'']]],
   ['exterior_5ffacet_28',['exterior_facet',['../d8/dbf/namespacedolfinx_1_1fem.html#ac00c421a0f3a4e925538ebc7a05f2962ab8e8c532206d46c91883de739daed213',1,'dolfinx::fem']]],
-  ['exterior_5ffacet_5findices_29',['exterior_facet_indices',['../dd/d7d/namespacedolfinx_1_1mesh.html#a7f25ea9250efb80e92fa44d379f3afa4',1,'dolfinx::mesh::exterior_facet_indices(const Topology &amp;topology, int facet_type_idx)'],['../dd/d7d/namespacedolfinx_1_1mesh.html#abcd805c0f4a1ee1533a6b05417ddcaa1',1,'dolfinx::mesh::exterior_facet_indices(const Topology &amp;topology)']]],
+  ['exterior_5ffacet_5findices_29',['exterior_facet_indices',['../dd/d7d/namespacedolfinx_1_1mesh.html#a2d4e9dfcc95d2be8beabd27e02592b65',1,'dolfinx::mesh::exterior_facet_indices(const Topology &amp;topology, int facet_type_idx, int num_threads=1)'],['../dd/d7d/namespacedolfinx_1_1mesh.html#abcd805c0f4a1ee1533a6b05417ddcaa1',1,'dolfinx::mesh::exterior_facet_indices(const Topology &amp;topology)']]],
   ['extract_5fcells_5ffrom_5fentities_30',['extract_cells_from_entities',['../dd/d7d/namespacedolfinx_1_1mesh.html#a9cbf451443c6ad3aba601edce73279a2',1,'dolfinx::mesh']]],
   ['extract_5fcommon_5fmesh_31',['extract_common_mesh',['../df/d34/ADIOS2Writers_8h.html#a1f53408cd5a8c4baa563a7509c1d0c4e',1,'dolfinx::io::impl_adios2']]],
   ['extract_5ffunction_5fnames_32',['extract_function_names',['../df/d34/ADIOS2Writers_8h.html#abb24c628833f04e938d4c08645d502ca',1,'dolfinx::io::impl_vtx']]],
