@@ -1196,7 +1196,12 @@
     <span class="k">if</span> <span class="n">do_apply_function_pullbacks</span><span class="p">:</span>
         <span class="n">processing</span> <span class="o">=</span> <span class="n">_Processing</span><span class="p">(</span><span class="n">form</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">complex_mode</span><span class="o">=</span><span class="n">complex_mode</span><span class="p">)</span>
     <span class="n">replacer</span> <span class="o">=</span> <span class="n">IntermediateCoefficientReplacer</span><span class="p">(</span><span class="n">processing</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="n">replacer</span><span class="p">(</span><span class="n">expression</span><span class="p">))</span>
+    <span class="n">expression</span> <span class="o">=</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="n">replacer</span><span class="p">(</span><span class="n">expression</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">processing</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">expression</span> <span class="o">=</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span>
+            <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="n">_RuntimeTableConjugator</span><span class="p">()(</span><span class="n">expression</span><span class="p">,</span> <span class="n">conjugate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">expression</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_process_expression</span><span class="p">(</span>
@@ -1301,6 +1306,7 @@
             <span class="n">do_cancel_jacobian_products</span><span class="o">=</span><span class="n">do_cancel_jacobian_products</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="p">)</span>
+    <span class="n">conjugator</span> <span class="o">=</span> <span class="n">_RuntimeTableConjugator</span><span class="p">()</span>
 
     <span class="c1"># Determine unique quadrature degree and quadrature scheme</span>
     <span class="c1"># per each integral data</span>
@@ -1321,6 +1327,7 @@
             <span class="c1"># onto the reference cell of its target element, and represented</span>
             <span class="c1"># what it reads in reference value.</span>
             <span class="n">integrand</span> <span class="o">=</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="n">replacer</span><span class="p">(</span><span class="n">integral</span><span class="o">.</span><span class="n">integrand</span><span class="p">()))</span>
+            <span class="n">integrand</span> <span class="o">=</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="n">conjugator</span><span class="p">(</span><span class="n">integrand</span><span class="p">,</span> <span class="n">conjugate</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
 
             <span class="c1"># Extract from the integrand, an expression, so that the</span>
             <span class="c1"># Coargument of an interpolation in it counts as bound, as it is</span>
@@ -1470,7 +1477,7 @@
 <span class="sd">        Args:</span>
 <span class="sd">            processing: How the expressions to replace in have been</span>
 <span class="sd">                processed, to classify their interpolations by, or None if</span>
-<span class="sd">                they have already been classified.</span>
+<span class="sd">                they have already been classified, as for a sub-kernel.</span>
 <span class="sd">        """</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_processing</span> <span class="o">=</span> <span class="n">processing</span>
@@ -1478,38 +1485,85 @@
 <div class="viewcode-block" id="IntermediateCoefficientReplacer.process">
 <a class="viewcode-back" href="../../_autogenerated/ffcx.analysis.html#ffcx.analysis.IntermediateCoefficientReplacer.process">[docs]</a>
     <span class="nd">@singledispatchmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">expression</span><span class="p">:</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Replace the interpolations of an expression.</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            o: The expression.</span>
+<span class="sd">            expression: The expression.</span>
 <span class="sd">        """</span>
-        <span class="k">return</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">o</span><span class="p">))</span></div>
+        <span class="k">return</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">expression</span><span class="p">))</span></div>
 
 
-    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">Interpolate</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">ufl</span><span class="o">.</span><span class="n">Interpolate</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">:</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">interpolation</span><span class="p">:</span> <span class="n">ufl</span><span class="o">.</span><span class="n">Interpolate</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Handle an interpolation."""</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">interpolation_arguments</span><span class="p">(</span><span class="n">o</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">ProxyCoefficient</span><span class="p">(</span><span class="n">interpolation_target_space</span><span class="p">(</span><span class="n">o</span><span class="p">),</span> <span class="n">o</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">interpolation_arguments</span><span class="p">(</span><span class="n">interpolation</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">ProxyCoefficient</span><span class="p">(</span><span class="n">interpolation_target_space</span><span class="p">(</span><span class="n">interpolation</span><span class="p">),</span> <span class="n">interpolation</span><span class="p">)</span>
         <span class="c1"># An interpolation nested in an expression merely linear in an argument</span>
         <span class="c1"># is classified along with it, from the same processing.</span>
-        <span class="n">o</span> <span class="o">=</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">Interpolate</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_untouched</span><span class="p">(</span><span class="n">o</span><span class="p">))</span>
-        <span class="n">argument</span> <span class="o">=</span> <span class="n">_classify_interpolation</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_processing</span><span class="p">)</span>
-        <span class="n">check_interpolation</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">argument</span><span class="p">)</span>
+        <span class="n">interpolation</span> <span class="o">=</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">Interpolate</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_untouched</span><span class="p">(</span><span class="n">interpolation</span><span class="p">))</span>
+        <span class="n">argument</span> <span class="o">=</span> <span class="n">_classify_interpolation</span><span class="p">(</span><span class="n">interpolation</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_processing</span><span class="p">)</span>
+        <span class="n">check_interpolation</span><span class="p">(</span><span class="n">interpolation</span><span class="p">,</span> <span class="n">argument</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">argument</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">o</span>
+            <span class="k">return</span> <span class="n">interpolation</span>
         <span class="c1"># Interpolating the argument itself is a fixed map between the</span>
         <span class="c1"># reference elements, by the same pull back.</span>
         <span class="k">return</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span>
-            <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="n">o</span><span class="o">.</span><span class="n">_ufl_expr_reconstruct_</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">ReferenceValue</span><span class="p">(</span><span class="n">argument</span><span class="p">))</span>
+            <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span>
+            <span class="n">interpolation</span><span class="o">.</span><span class="n">_ufl_expr_reconstruct_</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">ReferenceValue</span><span class="p">(</span><span class="n">argument</span><span class="p">)),</span>
         <span class="p">)</span>
 
-    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">:</span>
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">expression</span><span class="p">:</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Handle anything else."""</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_untouched</span><span class="p">(</span><span class="n">o</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_untouched</span><span class="p">(</span><span class="n">expression</span><span class="p">)</span></div>
 
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_RuntimeTableConjugator</span><span class="p">(</span><span class="n">DAGTraverser</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Conjugate the expressions of the tables built for each cell under a conjugate.</span>
+
+<span class="sd">    FFCx treats an argument's table as real and conjugates only the coefficients</span>
+<span class="sd">    multiplying it. A table built for each cell holds coefficients, so the</span>
+<span class="sd">    conjugate moves into its expression. Interpolation matrices are real, so the</span>
+<span class="sd">    two commute. A table nested in the expression of another is under the same</span>
+<span class="sd">    conjugate. This runs once, after the interpolations are classified, and not</span>
+<span class="sd">    on the expressions of sub-kernels, which it has already conjugated.</span>
+<span class="sd">    """</span>
+
+    <span class="nd">@singledispatchmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">expression</span><span class="p">:</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="n">conjugate</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Conjugate the tables built for each cell under the conjugates of an expression.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            expression: The expression.</span>
+<span class="sd">            conjugate: Whether the expression is under an odd number of conjugates.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="n">typing</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">expression</span><span class="p">,</span> <span class="n">conjugate</span><span class="o">=</span><span class="n">conjugate</span><span class="p">))</span>
+
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">conj</span><span class="p">:</span> <span class="n">ufl</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">Conj</span><span class="p">,</span> <span class="n">conjugate</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Handle a conjugate."""</span>
+        <span class="p">(</span><span class="n">operand</span><span class="p">,)</span> <span class="o">=</span> <span class="n">conj</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">conj</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="fm">__call__</span><span class="p">(</span><span class="n">operand</span><span class="p">,</span> <span class="n">conjugate</span><span class="o">=</span><span class="ow">not</span> <span class="n">conjugate</span><span class="p">))</span>
+
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">interpolation</span><span class="p">:</span> <span class="n">ufl</span><span class="o">.</span><span class="n">Interpolate</span><span class="p">,</span> <span class="n">conjugate</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Handle an interpolation."""</span>
+        <span class="p">(</span><span class="n">operand</span><span class="p">,)</span> <span class="o">=</span> <span class="n">interpolation</span><span class="o">.</span><span class="n">ufl_operands</span>
+        <span class="n">expression</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="fm">__call__</span><span class="p">(</span><span class="n">operand</span><span class="p">,</span> <span class="n">conjugate</span><span class="o">=</span><span class="n">conjugate</span><span class="p">)</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">conjugate</span>
+            <span class="ow">and</span> <span class="n">interpolation_arguments</span><span class="p">(</span><span class="n">interpolation</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="n">interpolation_has_runtime_table</span><span class="p">(</span><span class="n">interpolation</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="n">expression</span> <span class="o">=</span> <span class="n">ufl</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">Conj</span><span class="p">(</span><span class="n">expression</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reconstruct_if_changed</span><span class="p">(</span><span class="n">interpolation</span><span class="p">,</span> <span class="n">expression</span><span class="p">)</span>
+
+    <span class="nd">@process</span><span class="o">.</span><span class="n">register</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">expression</span><span class="p">:</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">,</span> <span class="n">conjugate</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ufl</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">expr</span><span class="o">.</span><span class="n">Expr</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Handle anything else."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reuse_if_untouched</span><span class="p">(</span><span class="n">expression</span><span class="p">,</span> <span class="n">conjugate</span><span class="o">=</span><span class="n">conjugate</span><span class="p">)</span>
 </pre></div>
 
                 </article>
