@@ -14,7 +14,7 @@ var searchData=
   ['reference_11',['DOLFINx Programmer&apos;s Reference',['../index.html',1,'']]],
   ['reference_5fvalue_5fshape_12',['reference_value_shape',['../df/d27/classdolfinx_1_1fem_1_1FiniteElement.html#aceb716e9df8e32218f50a9c8e7b178f7',1,'dolfinx::fem::FiniteElement']]],
   ['reference_5fvalue_5fsize_13',['reference_value_size',['../df/d27/classdolfinx_1_1fem_1_1FiniteElement.html#a78737d3c0a9c143fa24c503cac16d519',1,'dolfinx::fem::FiniteElement']]],
-  ['refine_14',['refine',['../d9/dd6/namespacedolfinx_1_1refinement.html#a6cb9d61b8d09d60b99936864e32c520c',1,'dolfinx::refinement']]],
+  ['refine_14',['refine',['../d9/dd6/namespacedolfinx_1_1refinement.html#a2b581ed034b32c347e38863380cf5b3d',1,'dolfinx::refinement']]],
   ['register_5ftiming_15',['register_timing',['../db/df3/classdolfinx_1_1common_1_1TimeLogger.html#a60b7b0ee951d2017ebc1e88f42bf45d0',1,'dolfinx::common::TimeLogger']]],
   ['regular_5fadjacency_5flist_16',['regular_adjacency_list',['../d9/d69/namespacedolfinx_1_1graph.html#aa6ef0c61627f8b2f8f0c68fce2d4163d',1,'dolfinx::graph']]],
   ['release_17',['release',['../d2/d45/classdolfinx_1_1io_1_1hdf5_1_1Handle.html#a20df9f936ef7c67273bd405326ee5b56',1,'dolfinx::io::hdf5::Handle']]],
