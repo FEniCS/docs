@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['blocksizearg_0',['BlockSizeArg',['../db/da3/conceptdolfinx_1_1la_1_1impl_1_1BlockSizeArg.html',1,'dolfinx::la::impl']]]
+  ['blocksize_0',['BlockSize',['../d0/da8/conceptdolfinx_1_1la_1_1BlockSize.html',1,'dolfinx::la']]]
 ];
