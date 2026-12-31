@@ -18,7 +18,7 @@ var searchData=
   ['release_15',['release',['../d2/d45/classdolfinx_1_1io_1_1hdf5_1_1Handle.html#a20df9f936ef7c67273bd405326ee5b56',1,'dolfinx::io::hdf5::Handle']]],
   ['remote_5findices_5fblock_16',['remote_indices_block',['../de/d43/classdolfinx_1_1common_1_1Scatterer.html#aaaf79181175003c9d6c826a0442ac9c4',1,'dolfinx::common::Scatterer']]],
   ['reorder_5fcells_17',['reorder_cells',['../d0/d47/mesh_2utils_8h.html#afc31f4b195821f13e791dff19923e29f',1,'dolfinx::mesh::impl']]],
-  ['reorder_5flist_18',['reorder_list',['../d0/d47/mesh_2utils_8h.html#a2cad017d8388a61744256684191cdac5',1,'dolfinx::mesh::impl']]],
+  ['reorder_5flist_18',['reorder_list',['../d0/d47/mesh_2utils_8h.html#a6d46456cdb6d817ecbcc58393f37edc9',1,'dolfinx::mesh::impl']]],
   ['reorder_5frcm_19',['reorder_rcm',['../d9/d69/namespacedolfinx_1_1graph.html#ad54e3f45b22e054ea51487bf22996adb',1,'dolfinx::graph']]],
   ['reorder_5fsfc_5fhilbert_20',['reorder_sfc_hilbert',['../d9/d69/namespacedolfinx_1_1graph.html#ac014886e521637bd69a6cbae82be8c80',1,'dolfinx::graph']]],
   ['reorder_5fsfc_5fmorton_21',['reorder_sfc_morton',['../d9/d69/namespacedolfinx_1_1graph.html#af1a7bb1cc3f1762ad92904368e330614',1,'dolfinx::graph']]],

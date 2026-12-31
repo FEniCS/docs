@@ -14,7 +14,7 @@ var searchData=
   ['discrete_5fgradient_11',['discrete_gradient',['../d8/dbf/namespacedolfinx_1_1fem.html#a48df733ed40c5a184d22496ed69a3ea8',1,'dolfinx::fem']]],
   ['dispatch_5fbs_12',['dispatch_bs',['../d8/d9f/dispatch_8h.html#ae8e408efa005b9f3f962485bd1276dc8',1,'dolfinx::common::impl::dispatch_bs(int bs, F &amp;&amp;f)'],['../d8/d9f/dispatch_8h.html#a938f4affe0d3e02dba122efb3acfb3e5',1,'dolfinx::common::impl::dispatch_bs(int bs0, int bs1, F &amp;&amp;f)']]],
   ['dispatch_5fbs_5fmixed_13',['dispatch_bs_mixed',['../d8/d9f/dispatch_8h.html#a6c790fc1ac78d3167c825902978b91a5',1,'dolfinx::common::impl']]],
-  ['distribute_14',['distribute',['../d1/d52/namespacedolfinx_1_1graph_1_1build.html#a6260d600273f900083e3342f2cea2849',1,'dolfinx::graph::build']]],
+  ['distribute_14',['distribute',['../d1/d52/namespacedolfinx_1_1graph_1_1build.html#a94b486a595e62445fb2bb85aa43522b0',1,'dolfinx::graph::build']]],
   ['distribute_5fdata_15',['distribute_data',['../da/dfe/namespacedolfinx_1_1MPI.html#aab2db7367205efe2e0cb933a2bbb0036',1,'dolfinx::MPI']]],
   ['distribute_5fentity_5fdata_16',['distribute_entity_data',['../d6/d7a/namespacedolfinx_1_1io.html#a3d82af6d5a43f14e3ab0c466781a4b13',1,'dolfinx::io']]],
   ['distribute_5ffrom_5fpostoffice_17',['distribute_from_postoffice',['../da/dfe/namespacedolfinx_1_1MPI.html#a394cabc5de3b0959b77fc8e8e3f463e4',1,'dolfinx::MPI']]],
