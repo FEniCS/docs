@@ -452,6 +452,8 @@
     <span class="n">create_matrix</span><span class="p">,</span>
     <span class="n">create_vector</span><span class="p">,</span>
     <span class="n">form</span><span class="p">,</span>
+    <span class="n">pack_coefficients</span><span class="p">,</span>
+    <span class="n">pack_constants</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dolfinx.fem.assemble</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">_apply_lifting_markers</span><span class="p">,</span>
@@ -591,9 +593,15 @@
 <span class="sd">        Returns:</span>
 <span class="sd">            The solution function.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
+        <span class="c1"># Packed data for the lhs, which is also used in the lifting</span>
+        <span class="n">constants</span> <span class="o">=</span> <span class="n">pack_constants</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">a</span><span class="p">)</span>
+        <span class="n">coeffs</span> <span class="o">=</span> <span class="n">pack_coefficients</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">a</span><span class="p">)</span>
+
         <span class="c1"># Assemble lhs</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">A</span><span class="o">.</span><span class="n">set_value</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">A</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">dtype</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="mf">0.0</span><span class="p">))</span>
-        <span class="n">_assemble_matrix_csr_markers</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">A</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">a</span><span class="p">,</span> <span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">_bc_markers</span><span class="p">)</span>
+        <span class="n">_assemble_matrix_csr_markers</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">A</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">a</span><span class="p">,</span> <span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">_bc_markers</span><span class="p">,</span> <span class="n">constants</span><span class="o">=</span><span class="n">constants</span><span class="p">,</span> <span class="n">coeffs</span><span class="o">=</span><span class="n">coeffs</span>
+        <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">A</span><span class="o">.</span><span class="n">scatter_reverse</span><span class="p">()</span>
 
         <span class="c1"># SuperLU_DIST solves in-place, so a deep copy of A is required.</span>
@@ -612,12 +620,20 @@
             <span class="n">bc_values1</span> <span class="o">=</span> <span class="n">_bc_lifting_values</span><span class="p">(</span>
                 <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">a</span><span class="o">.</span><span class="n">function_spaces</span><span class="p">[</span><span class="mi">1</span><span class="p">]],</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">bcs</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">b</span><span class="o">.</span><span class="n">array</span><span class="o">.</span><span class="n">dtype</span>
             <span class="p">)</span>
-            <span class="n">_apply_lifting_markers</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">b</span><span class="o">.</span><span class="n">array</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">a</span><span class="p">],</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_bc_markers</span><span class="p">[</span><span class="mi">1</span><span class="p">]],</span> <span class="n">bc_values1</span><span class="p">)</span>
+            <span class="n">_apply_lifting_markers</span><span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">b</span><span class="o">.</span><span class="n">array</span><span class="p">,</span>
+                <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">a</span><span class="p">],</span>
+                <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_bc_markers</span><span class="p">[</span><span class="mi">1</span><span class="p">]],</span>
+                <span class="n">bc_values1</span><span class="p">,</span>
+                <span class="n">constants</span><span class="o">=</span><span class="p">[</span><span class="n">constants</span><span class="p">],</span>
+                <span class="n">coeffs</span><span class="o">=</span><span class="p">[</span><span class="n">coeffs</span><span class="p">],</span>
+            <span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">b</span><span class="o">.</span><span class="n">scatter_reverse</span><span class="p">(</span><span class="n">InsertMode</span><span class="o">.</span><span class="n">add</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">bc</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">bcs</span><span class="p">:</span>
                 <span class="n">bc</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">b</span><span class="o">.</span><span class="n">array</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">b</span><span class="o">.</span><span class="n">scatter_reverse</span><span class="p">(</span><span class="n">InsertMode</span><span class="o">.</span><span class="n">add</span><span class="p">)</span>
+        <span class="k">del</span> <span class="n">constants</span><span class="p">,</span> <span class="n">coeffs</span>  <span class="c1"># Free the packed data before the solve</span>
 
         <span class="c1"># Solve linear system and update ghost values in the solution</span>
         <span class="n">error</span> <span class="o">=</span> <span class="n">solver</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">b</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">)</span>
